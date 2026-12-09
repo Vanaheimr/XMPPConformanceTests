@@ -11032,6 +11032,42 @@ unpatched Debian package, and refreshing it needs root) and ejabberd 24.12:
 | M28: the ban left out | **red** against both |
 | the suite | 137 of 137, none skipped |
 
+### D146. A far side from an old index says so ✅
+
+Both setups fetch their far side with `apt-get download`, which needs no root -
+and so never refreshes the package index either. They take whatever the index
+named the last time somebody with root ran `apt-get update`. In WSL that had
+been 21 November: while the nightly measured Prosody `13.0.1-1+deb13u3` with
+the patches of D145's advisory, a local run set up `u1` without them. The
+setup said so, in its version line, and nobody compares that line with
+anything.
+
+`tools/apt-index-age.sh`, sourced by both setups before they fetch: it reads
+the `Date:` of the trixie-security `InRelease` - the date Debian published it,
+not the file's mtime, which apt takes from the server - and warns when it is
+two days old or more (`APT_INDEX_MAX_AGE_DAYS`), or when there is no security
+index at all. The warning names the fix, `sudo apt-get update`, and the same
+from Windows, `wsl -u root apt-get update`.
+
+*A warning and not a failure:* an old index still sets up a working far side,
+and the CI containers run `apt-get update` before every setup and never see it.
+It is for the developer's machine.
+
+*Fixed by hand first:* `apt-get update` as root in WSL, Prosody set up again -
+`u3`, the same as the nightly; the suite 137 of 137.
+
+| what | result |
+|---|---|
+| fresh index (published the same day) | no warning |
+| `APT_INDEX_MAX_AGE_DAYS=0` | the warning, with the date |
+| `tools/prosody/setup.sh`, `tools/ejabberd/setup.sh` | both through, exit 0 |
+| the suite in WSL | 137 of 137 |
+
+*Noticed on the way, and left:* `tools/ejabberd/setup.sh` ends with exit 4 and
+*"The ejabberd node 'ejabberd@localhost' is already running"* when ejabberd is
+still up from an earlier run; the Prosody setup stops its predecessor itself.
+The printed stop command, then the setup again, is the way through - as before.
+
 ## Later
 ### Test suite
 - ~~**The far-side tests decide by platform, not by reachability.**~~ The ones

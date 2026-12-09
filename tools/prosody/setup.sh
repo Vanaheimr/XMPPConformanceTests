@@ -62,11 +62,15 @@ TEST_USER2="bob"
 TEST_USER3="carol"
 TEST_PASSWORD="geheim"
 
+# Read before the first cd: the helper is found next to this script's folder.
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/apt-index-age.sh"
+
 mkdir -p "$PREFIX"/{debs,etc,var/lib,certs,run} "$ROOT"
 
 # --------------------------------------------------------------- packages ---
 
 echo "== Fetching and unpacking the packages"
+warn_if_the_apt_index_is_old
 cd "$PREFIX/debs"
 
 # libicu76 does not stand among the dependencies of prosody, but is needed by
