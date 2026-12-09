@@ -1447,7 +1447,7 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
 
         #endregion
 
-        #region 20. A room's archive is open to whoever may enter, and shuts when they may not
+        #region 20. A room's archive is open to whoever is let in, and shuts when they may not enter
 
         /// <summary>
         /// XEP-0313, business rules: who may read what was said in a room.
@@ -1459,29 +1459,37 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
         /// archive has the right to <i>enter</i> it at the time of the query and
         /// only allow access if so.</blockquote>
         ///
-        /// with the open case spelt out: an open room's archive <i>can generally
-        /// be accessed by any users (including those who have never entered the
-        /// room) who do not have an affiliation of 'outcast'</i>.
+        /// That MUST is a condition, not a promise: without the right to enter,
+        /// no archive. It does not oblige a service to answer everybody who has
+        /// the right. The open case is spelt out only as something that <i>can
+        /// generally</i> happen - an open room's archive <i>can generally be
+        /// accessed by any users (including those who have never entered the
+        /// room)</i>.
         ///
-        /// So a stranger reading a public room's log is not a leak, it is the
-        /// specification - and it was worth measuring before writing that down,
-        /// because the opposite is the thing one expects. Both services allow
-        /// it, which is right.
+        /// <b>This round used to ask that "can" as if it were a MUST</b>, and it
+        /// was green for as long as both services happened to allow it. Prosody
+        /// stopped on 1 December 2026 (D145): its advisory 2026_8112eaa9 makes
+        /// the archive of an open room refuse an unaffiliated JID that is not in
+        /// it, unless <c>muc_mam_allow_unjoined_queries</c> is set. That is
+        /// stricter than the XEP and within it. So the stranger's question is
+        /// still asked, and its answer is reported - but it decides nothing.
         ///
-        /// <b>What makes this a round rather than an observation is the second
-        /// half.</b> The same archive, the same asker, the same query, and one
-        /// thing changed: she may no longer enter. If the answer does not change
-        /// with it, the service is not checking at the time of the query - it
-        /// decided once, when the room was made, and a ban is a note in a file.
-        /// That is the failure the MUST is there to prevent, and it is invisible
-        /// from any single query.
+        /// <b>What the round measures is the MUST, and the MUST needs two
+        /// queries.</b> The same archive, the same asker, the same query, and one
+        /// thing changed: she may no longer enter. First she is in the room,
+        /// which every service that has a room archive at all must answer.
+        /// Then she is banned - out of the room and outcast - and asks again.
+        /// If the answer does not change with it, the service is not checking at
+        /// the time of the query; it decided once, and a ban is a note in a
+        /// file. That is the failure the MUST is there to prevent, and it is
+        /// invisible from any single query.
         ///
-        /// The asker is the third account (D131): never in this room, on
-        /// nobody's roster, with nothing to lose by being thrown out of a
-        /// conversation she was never part of.
+        /// The asker is the third account (D131): on nobody's roster, with
+        /// nothing to lose by being thrown out of a conversation she only just
+        /// joined.
         /// </remarks>
         [Test]
-        public async Task ARoomsArchiveIsOpenToWhoeverMayEnter()
+        public async Task ARoomsArchiveShutsWithTheRightToEnter()
         {
 
             var (alice, room) = await OpenARoomAsync();
@@ -1499,12 +1507,24 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
 
             var carol = await ConnectAsync(User3);
 
+            // From outside: allowed by the XEP, required by nothing. Reported,
+            // so that a run says which of the two a service chose.
+            var fromOutside = await carol.RoomHistoryAsync(room, 20);
+
+            TestContext.Out.WriteLine(
+                fromOutside is null
+                    ? $"{PeerName} keeps an open room's archive from somebody who has not joined it."
+                    : $"{PeerName} shows an open room's archive to somebody who has not joined it.");
+
+            // From inside.
+            Assert.That((await carol.JoinRoomAsync(room, User3)).Joined, Is.True,
+                        $"{PeerName} would not let anybody into an open room.");
+
             var open = await carol.RoomHistoryAsync(room, 20);
 
             Assert.That(open, Is.Not.Null,
-                        $"{PeerName} refused the archive of an open room to somebody who may " +
-                        "walk into it. XEP-0313 puts the test at the right to enter, and she has " +
-                        "it - nothing here has made this room anything but open.");
+                        $"{PeerName} refused the archive of an open room to somebody who is in it. " +
+                        "She has the right to enter, and she has used it.");
 
             Assert.That(open!.Messages.Any(m => m.Message.Body == "said in front of nobody in particular"),
                         Is.True,
@@ -1512,10 +1532,15 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
                         "below would be measuring an empty answer against another empty answer.");
 
             // And now she may not enter.
+            MucUserInfo? why = null;
+            carol.OnRoomLeft += (t, s, r, info, ct) => { why = info; return Task.CompletedTask; };
+
             Assert.That(await alice.SetRoomAffiliationAsync(room, carol.BareJid,
                                                             MucAffiliation.Outcast, "not you"),
                         Is.True,
                         $"{PeerName} would not ban anybody, so the half that matters cannot be asked.");
+
+            await WaitFor(() => why is not null, "the ban, seen by the one banned");
 
             var shut = await carol.RoomHistoryAsync(room, 20);
 

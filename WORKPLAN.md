@@ -9475,7 +9475,8 @@ accessed by any users (including those who have never entered the room) who do
 not have an affiliation of 'outcast'*.
 
 So a stranger reading a public room's log is the specification, and both
-services are right to hand it over. **Worth measuring before writing down**,
+services are right to hand it over. *(Read more into the XEP than it says: it allows this and
+requires nothing of it. Prosody stopped doing it on 1 December 2026 - D145.)* **Worth measuring before writing down**,
 because the opposite is what one assumes - and the round would have been written
 backwards, which is exactly what happened to round 8 in D127.
 
@@ -10962,6 +10963,74 @@ the clone under `libs/` had no `git1` configured at all.
 *Not this repository's to fix:* janus3 has no .NET 11 SDK, so its
 `updateAndBuild.sh` stops as soon as it fetches `net11.0`. The XMPPWebApp
 session told Achim.
+
+### D145. Prosody shut its open archives to strangers ✅ — and the round had been asking a "can" as a MUST
+
+From 3 December 2026 the nightly was red in all three lanes, seven nights
+running, with one test and one far side: `ARoomsArchiveIsOpenToWhoeverMayEnter`,
+against Prosody. 136 of 137 green, ejabberd green, the suite unchanged since
+`01932fb`.
+
+#### What changed, and where
+
+Not here. Between the last green night (1 December) and the first red one,
+Debian moved Prosody from `13.0.1-1+deb13u1` to `+deb13u2`, and on 2 December to
+`u3`: the patches of Prosody's advisory
+[2026_8112eaa9](https://prosody.im/security/advisory_2026_8112eaa9/). One of them
+is *"MUC: Forbid unaffiliated non-occupant MAM queries by default"*: a JID that
+is neither in the room nor affiliated with it gets `forbidden` from the room's
+archive, open room or not, unless `muc_mam_allow_unjoined_queries` is set - and
+a password-protected room refuses regardless. The upstream lane went red with
+the same test, so upstream 13.0.x has it too.
+
+#### Prosody is within the XEP. The round was not.
+
+XEP-0313's MUST is a condition: the archive *"MUST check that the user
+requesting the archive has the right to enter it at the time of the query and
+only allow access if so"*. Without the right to enter, no archive. It does not
+oblige a service to answer everybody who has the right; the open case is only
+*"can generally be accessed by any users (including those who have never
+entered the room)"*.
+
+The round's first half asked exactly that "can", from an account that had never
+been in the room, and asserted an answer. It was green as long as both services
+happened to allow it - D132 even wrote *"both services are right to hand it
+over"*, which was true of what they did and said more than the XEP does. The
+D127 shape again: an observation written down as a requirement, found out the
+day the observation changed.
+
+#### The round now
+
+`ARoomsArchiveShutsWithTheRightToEnter`, region 20 of `AForeignPeerRoomTests`:
+
+1. The stranger's query is still made - and **reported, not asserted**. The
+   line in the log says which of the two the service chose.
+2. She **joins** the room and asks: that must be answered, with what was said
+   in it. Every service with a room archive owes that to an occupant.
+3. She is **banned** - outcast and out of the room, which she sees as the room
+   leaving her - and asks again: that must be refused.
+
+Step 2 against step 3 is the MUST: the same archive, the same asker, the same
+query, and the right to enter taken away in between.
+
+*The other way was on offer and was not taken:* setting
+`muc_mam_allow_unjoined_queries = true` in `tools/prosody/setup.sh` would have
+turned the lane green by testing a Prosody configured against its own new,
+safer default - for a test that would still have asked what the XEP does not.
+
+#### What it measured
+
+In WSL, against Prosody **13.0.8** from packages.prosody.im (the upstream
+branch of the setup, which has the patch - WSL's apt index still serves the
+unpatched Debian package, and refreshing it needs root) and ejabberd 24.12:
+
+| what | result |
+|---|---|
+| the stranger, Prosody | *keeps an open room's archive from somebody who has not joined it* |
+| the stranger, ejabberd | *shows an open room's archive to somebody who has not joined it* |
+| the round | 2 of 2 |
+| M28: the ban left out | **red** against both |
+| the suite | 137 of 137, none skipped |
 
 ## Later
 ### Test suite
