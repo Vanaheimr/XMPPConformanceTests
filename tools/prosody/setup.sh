@@ -65,6 +65,16 @@ TEST_PASSWORD="geheim"
 # Read before the first cd: the helper is found next to this script's folder.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/apt-index-age.sh"
 
+# Every run unpacks into an empty $ROOT from an empty debs/ (D147). Both used
+# to be kept, and "for f in *.deb" then unpacked everything that had ever been
+# fetched - the upstream package of an earlier JABBER_*_UPSTREAM run included,
+# and whichever came last in the glob won. The version line named the package
+# this run had chosen, not the one that ended up running: a "Debian" Prosody
+# set up after an upstream one said 13.0.1-1+deb13u3 and ran 13.0.8, and a
+# "Debian" ejabberd got the upstream launcher and could not start at all.
+# What the far side keeps between runs - accounts, archives, certificates -
+# lives beside $ROOT, not in it, and stays.
+rm -rf "$ROOT" "$PREFIX/debs"
 mkdir -p "$PREFIX"/{debs,etc,var/lib,certs,run} "$ROOT"
 
 # --------------------------------------------------------------- packages ---

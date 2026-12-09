@@ -67,6 +67,16 @@ TEST_PASSWORD="geheim"
 # Read before the first cd: the helper is found next to this script's folder.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/apt-index-age.sh"
 
+# Every run unpacks into an empty $ROOT from an empty debs/ (D147). Both used
+# to be kept, and "for f in *.deb" then unpacked everything that had ever been
+# fetched - the upstream package of an earlier JABBER_*_UPSTREAM run included,
+# and whichever came last in the glob won. The version line named the package
+# this run had chosen, not the one that ended up running: a "Debian" Prosody
+# set up after an upstream one said 13.0.1-1+deb13u3 and ran 13.0.8, and a
+# "Debian" ejabberd got the upstream launcher and could not start at all.
+# What the far side keeps between runs - accounts, archives, certificates -
+# lives beside $ROOT, not in it, and stays.
+rm -rf "$ROOT" "$PREFIX/debs"
 mkdir -p "$PREFIX"/{debs,etc,logs,spool,certs} "$ROOT"
 
 # --------------------------------------------------------------- packages ---
@@ -430,10 +440,38 @@ echo "== Start"
 # Wait until the node is really gone: "stop" returns at once, the shutdown is
 # still running. A "start" that comes too early then fails with "node is
 # already running" - and with "set -e" that ends this script.
-for _ in $(seq 20); do
-    "$EJABBERD_CTL" status >/dev/null 2>&1 || break
+#
+# "status" alone is not "gone" (D147). It answers through an RPC, and that
+# fails as soon as the node stops taking calls - while its beam.smp is still
+# running and its name still sits in epmd. "start" checks exactly those two
+# (check_start in ejabberdctl: the name in "epmd -names" and pgrep on the
+# node), so a loop that only waited for "status" let it through early: one
+# setup in three, run back to back, ended with exit 4. So the loop waits for
+# the process too - this ejabberd's own, the one under $ROOT - and a node that
+# will not go in 30 seconds is ended the way Prosody's setup ends its
+# predecessor.
+for _ in $(seq 30); do
+    if ! "$EJABBERD_CTL" status >/dev/null 2>&1 \
+       && ! pgrep -f "$ROOT/.*beam.smp" >/dev/null; then
+        break
+    fi
     sleep 1
 done
+pkill -f "$ROOT/.*beam.smp" 2>/dev/null || true
+
+# The spool is ejabberd's Mnesia database, and Mnesia does not go backwards
+# (D147): a spool that ejabberd 26.09 wrote in an upstream run stops 24.12 from
+# Debian at the first table it creates ("ejabberd_auth_mnesia, passwd"), and
+# the start fails. Nothing in it is needed across a change of version - the
+# accounts are registered again below on every run - so it is kept while the
+# version stays and emptied when it changes - here, once the old node is down,
+# because a node that is shutting down still writes its log into the spool. A
+# spool from before this note was taken has no note and is emptied once.
+if [ "$(cat "$PREFIX/spool/.written-by" 2>/dev/null || true)" != "$EJABBERD_VERSION" ]; then
+    rm -rf "$PREFIX/spool"
+    mkdir -p "$PREFIX/spool"
+    printf '%s\n' "$EJABBERD_VERSION" > "$PREFIX/spool/.written-by"
+fi
 
 rm -f "$PREFIX/logs/ejabberd.log"
 

@@ -11056,6 +11056,10 @@ It is for the developer's machine.
 *Fixed by hand first:* `apt-get update` as root in WSL, Prosody set up again -
 `u3`, the same as the nightly; the suite 137 of 137.
 
+*Correction (D147):* the setup **said** `u3` and ran **13.0.8** - the upstream
+package from D145's run was still in `debs/` and was unpacked last. The 137 of 137
+above was against 13.0.8. Measured against the real `u3` in D147: 137 of 137.
+
 | what | result |
 |---|---|
 | fresh index (published the same day) | no warning |
@@ -11067,6 +11071,76 @@ It is for the developer's machine.
 *"The ejabberd node 'ejabberd@localhost' is already running"* when ejabberd is
 still up from an earlier run; the Prosody setup stops its predecessor itself.
 The printed stop command, then the setup again, is the way through - as before.
+
+### D147. A setup that says what it set up ✅ — and D146's "u3" was 13.0.8
+
+Asked for: `tools/ejabberd/setup.sh` should end its predecessor itself instead of
+stopping with *"already running"*. It turned out to be one of three things, and
+the third one undid a measurement of D146.
+
+#### 1. "status" is not "gone"
+
+The setup did stop the old node - `ejabberdctl stop`, then a loop until
+`status` fails. But `status` answers through an RPC, and that fails as soon as
+the node stops taking calls, while its `beam.smp` is still running and its name
+still sits in epmd. `start` checks exactly those two (`check_start` in
+ejabberdctl), so the loop let it through early. Measured: three setups back to
+back, the third ended with exit 4.
+
+The loop now waits until `status` fails **and** no `beam.smp` under `$ROOT` is
+left, and a node that has not gone after 30 seconds is ended by `pkill`, the
+way the Prosody setup ends its predecessor. Six setups back to back: six times
+exit 0.
+
+#### 2. Everything ever fetched was unpacked, and the last one won
+
+Both setups downloaded into `debs/` and unpacked `for f in *.deb` into `$ROOT`,
+and neither emptied either. After an upstream run (`JABBER_*_UPSTREAM`, D138),
+`debs/` held the upstream package beside the Debian one - and in Prosody's case
+two Debian versions as well, `u1` and `u3`. The version line named the package
+the run had *chosen*; what ran was whichever the glob unpacked last.
+
+| setup after an upstream run | said | ran |
+|---|---|---|
+| Prosody, Debian | `13.0.1-1+deb13u3` | **13.0.8** (Prosody's own log: *"Hello and welcome to Prosody version 13.0.8"*) |
+| ejabberd, Debian | `24.12-3+deb13u2 (Debian)` | nothing: the upstream launcher, a two-line shim to `/opt/ejabberd-26.09`, exit 127 |
+
+Both setups now begin with `rm -rf "$ROOT" "$PREFIX/debs"`. What a far side
+keeps between runs - accounts, archives, certificates - lives beside `$ROOT`,
+not in it.
+
+**This undid D146's measurement.** D146 says the WSL Prosody was set up again
+after `apt-get update` and came out as `u3`, "the same as the nightly", 137 of
+137. The setup said `u3`; it ran 13.0.8, left over from D145's upstream run. The
+D146 entry carries a note to that effect; D146's commit `0ae7376` says "137 of
+137 against Prosody u3" in its message, and stays as published, for the reason
+D141 gave. The nightly was never affected: its
+containers start empty, one branch each.
+
+#### 3. Mnesia does not go backwards
+
+With the right launcher, ejabberd 24.12 still would not start after 26.09 had
+run: the spool is its Mnesia database, written by the newer version, and the
+older one stops at the first table it creates (*"ejabberd_auth_mnesia,
+passwd"*). Nothing in it is needed across a change of version - the setup
+registers the accounts again on every run - so the spool now carries the
+version that wrote it (`spool/.written-by`) and is emptied, once the old node is
+down, when the version changes. A spool from before has no note and is emptied
+once.
+
+#### What it measured
+
+What runs, read from the far side itself and not from the setup's own line:
+
+| run | Prosody | ejabberd |
+|---|---|---|
+| upstream | 13.0.8 | 26.9.0, exit 0 |
+| Debian, after upstream | 13.0.1 (`u3`, the advisory's `muc_mam_allow_unjoined_queries` present) | 24.12-3+deb13u2, exit 0 |
+| Debian, three more times back to back | the same | the same, exit 0 each |
+
+The suite against Debian's Prosody `u3` and ejabberd 24.12 - this time measured
+against what the nightly measures: **137 of 137**, the archive round reporting
+*"Prosody keeps an open room's archive from somebody who has not joined it"*.
 
 ## Later
 ### Test suite
