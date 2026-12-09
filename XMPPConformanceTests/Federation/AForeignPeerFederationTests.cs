@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Copyright (c) 2010-2026 GraphDefined GmbH <achim.friedland@graphdefined.com>
  * This file is part of Ratatoskr <https://www.github.com/Vanaheimr/Ratatoskr>
  *
@@ -102,25 +102,22 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
 
         private   XMPPClient?       _client;
 
-        // NUnit1032 wants both of these disposed in the teardown, and 703b730
-        // did that. The four inbound federation rounds - the only ones in this
-        // file that run anywhere but a container - went red together:
-        // "The SSL connection could not be established", "Received an
-        // unexpected EOF or 0 bytes from the transport", in under 30 ms. The
-        // socket is accepted and then goes away, which is what a certificate
-        // pulled out from under a TLS listener looks like.
+        // The CA is this fixture's own and is disposed in the teardown. The
+        // certificate is not, and NUnit1032 is told so for that field alone.
         //
-        // _ourCert is handed to XMPPServer as its certificate and closed over
-        // by AliceAsync to check the server's thumbprint from the client side,
-        // so this fixture is not the owner that may dispose it. The handle goes
-        // with the process instead, which is one test run - the cheaper of the
-        // two mistakes.
-        //
-        // Under test rather than settled: this is D141's hypothesis, and the
-        // nightly is the only place that can judge it, because these rounds
-        // probe whether the far side can dial in and skip when it cannot (D105).
-#pragma warning disable NUnit1032 // handed on, not owned here - see above
+        // Measured in D148, not reasoned: with _ourCert disposed in the
+        // teardown, the reachable rounds after the first go red - "Unable to
+        // connect", our own client to our own server - and with _ca disposed
+        // instead, all ten federation rounds stay green. The reason is in
+        // Hermod: TCPConnection keeps a static SslStreamCertificateContext per
+        // thumbprint, built from whichever X509Certificate2 came first. Every
+        // reachable round loads localhost.pfx anew, gets the same thumbprint,
+        // and is handed the context of the first one - whose key is gone once
+        // that first instance is disposed. So this certificate may not be
+        // disposed while the process lives, by anybody, and the handle goes
+        // with the process.
         private   X509Certificate2  _ca       = null!;
+#pragma warning disable NUnit1032 // shared with a process-wide cache in Hermod - see above
         private   X509Certificate2  _ourCert  = null!;
 #pragma warning restore NUnit1032
 
@@ -241,20 +238,18 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
                 Server = null;
             }
 
-            // NOT disposed here, and that is the finding of D141 rather than an
-            // oversight. 703b730 added `_ca?.Dispose(); _ourCert?.Dispose();`
-            // to satisfy NUnit1032, and the four inbound federation rounds -
-            // the only ones in this file that run anywhere but a container -
-            // went red together: our own client could not open a wss://
-            // connection to our own server, "unexpected EOF", in under 30 ms.
-            //
-            // _ourCert is not this fixture's to dispose while anything still
-            // holds it. It goes to XMPPServer as its certificate and, by way of
-            // AliceAsync, into the closure that checks the server's thumbprint
-            // on the client side. Dropped on the floor on purpose: the handle
-            // goes with the process, which is a test run, and a leaked handle
-            // for the length of one run is the cheaper of the two mistakes.
+            // The CA is ours: nothing but TrustsTheTestCA reads it, and that
+            // only during this test's handshakes.
+            _ca?.Dispose();
             _ca       = null!;
+
+            // _ourCert NOT disposed - D141 found that it may not be, D148 why:
+            // Hermod's TCPConnection caches the SslStreamCertificateContext of a
+            // server certificate by its thumbprint for the life of the process,
+            // with the first X509Certificate2 inside it. The next round that
+            // loads the same .pfx gets that context back, and if its
+            // certificate has been disposed, the handshake has no key. The
+            // handle goes with the process.
             _ourCert  = null!;
 
             _guard.AssertClean();

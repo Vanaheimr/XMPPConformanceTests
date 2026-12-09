@@ -10533,6 +10533,7 @@ under a live TLS listener, which is precisely what the error text describes. The
 handle now goes with the process instead - one test run, and the cheaper of the
 two mistakes.
 
+*(Measured in D148: `_ourCert`, because of a process-wide cache in Hermod.)*
 *Not separated:* both fields were suppressed together, so which of the two did
 the damage is unmeasured. `_ourCert` is the one the reasoning names; `_ca` is
 captured by `TrustsTheTestCA` and may be just as unsafe. One more nightly would
@@ -11141,6 +11142,78 @@ What runs, read from the far side itself and not from the setup's own line:
 The suite against Debian's Prosody `u3` and ejabberd 24.12 - this time measured
 against what the nightly measures: **137 of 137**, the archive round reporting
 *"Prosody keeps an open room's archive from somebody who has not joined it"*.
+
+### D148. Which certificate D141 could not dispose, and why ✅ — a cache in Hermod
+
+D141 found that disposing `_ca` and `_ourCert` in the teardown of
+`AForeignPeerFederationTests` turned the four inbound federation rounds red, and
+suppressed NUnit1032 for both - with the note that which of the two did the
+damage was unmeasured. Since D143 those rounds run in WSL, so it could be
+measured without a nightly.
+
+#### Which one
+
+WSL, Debian's Prosody `u3` and ejabberd 24.12, Hermod `de34e4e5`, each variant
+built `--no-incremental`, the ten federation rounds:
+
+| disposed in the teardown | result |
+|---|---|
+| nothing (as since D141) | 10 of 10 |
+| both (as in `703b730`) | **6 of 10** - the same four as in D141 |
+| `_ca` only | 10 of 10 |
+| `_ourCert` only | **6 of 10** - the same four |
+
+`_ourCert`. The message is not D141's word for word - *"Unable to connect to the
+remote server"* now, where it was *"unexpected EOF"* - but it is the same four
+rounds and the same direction: our own client to our own server.
+
+#### Why: the next round, not this one
+
+Every round loads its certificate anew in `BuildUp`, so a disposal in the
+teardown should not reach the next round at all. It does, and only for the
+same certificate:
+
+| `ProsodyDialsUsAndTheAnswerArrives`, with `_ourCert` disposed | result |
+|---|---|
+| alone | green |
+| after `DialbackCarriesBothDirections` - also `reachable`, also `localhost.pfx` | **red** |
+| after `APingOverABidirectionalStream` - `jabber.test.pfx` | green |
+
+The four red rounds are exactly the `reachable` ones after the first. The
+reason is in Hermod, `TCPConnection.GetOrCreateCertificateContext`: a **static**
+`ConcurrentDictionary<String, SslStreamCertificateContext>`, keyed by the
+thumbprint, built from whichever `X509Certificate2` came first. The second round
+loads `localhost.pfx` again, gets the same thumbprint, and is handed the first
+round's context - with the first round's certificate inside it, disposed in the
+first round's teardown. Its comment says *"Thumbprint als Key -> keine starke
+Referenz auf Cert"*; the context holds one all the same.
+
+So the certificate may not be disposed while the process lives - not by this
+fixture, not by anybody who handed it to a Hermod server first. D141's
+reasoning ("not this fixture's to dispose while anything still holds it") was
+right in its conclusion and named the wrong holder: not the server or the
+closure of this round, but a cache that outlives them all.
+
+#### What changed here
+
+- `_ca` is disposed in the teardown again, and the `#pragma` for NUnit1032
+  covers `_ourCert` alone. The pragma now reaches one declaration, which is
+  D141's argument for a pragma carried one step further.
+- Both comments say what was measured and where the holder is, instead of the
+  hypothesis and the note that only a nightly could judge it.
+
+Built `--no-incremental` on Windows and in WSL: 0 errors, no NUnit1032. The
+suite in WSL: 137 of 137.
+
+#### Not changed here: Hermod
+
+The cache is Hermod's, and it is more than a test's problem: any process that
+disposes a server certificate and loads the same one again - a server stopped
+and started in-process, a certificate reloaded from disk unchanged - hands the
+new server a context without a key. Ways out would be a context that holds its
+own copy of the certificate, or one keyed by the instance rather than the
+thumbprint, or an eviction when a server stops. That is a change to Hermod and
+a decision for whoever owns it, not one this suite makes by itself.
 
 ## Later
 ### Test suite
