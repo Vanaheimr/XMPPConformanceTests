@@ -11215,6 +11215,11 @@ own copy of the certificate, or one keyed by the instance rather than the
 thumbprint, or an eviction when a server stops. That is a change to Hermod and
 a decision for whoever owns it, not one this suite makes by itself.
 
+Filed as [Vanaheimr/Hermod#463](https://github.com/Vanaheimr/Hermod/issues/463), with the
+measurement and the three ways out; the smallest is a context built from a copy
+the cache owns. Once that is in, `_ourCert` can be disposed like `_ca` and the
+pragma goes.
+
 ## Later
 ### Test suite
 - ~~**The far-side tests decide by platform, not by reachability.**~~ The ones
