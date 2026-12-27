@@ -48,6 +48,14 @@ INBOUND_PORT=5270
 # request_handlers, beside /websocket.
 WSS_PORT=5443
 
+# Nobody dials this one. ejabberd takes the stanza limits of its WebSocket
+# connections from the first ejabberd_c2s listener it finds, and without one
+# there are none: from 26.12 on every WebSocket stream then ends in a badarg at
+# its first frame, because the XML parser is handed {undefined, undefined} for
+# a limit. The nightly's upstream lane found that the day after the release
+# (D149).
+C2S_PORT=25222
+
 # Three accounts. Two of them because one client needs somebody to talk to:
 # without the second there is no checking whether a message handed in during
 # the outage comes after the resumption.
@@ -299,6 +307,14 @@ listen:
     port: $PEER_S2S_PORT
     ip: "127.0.0.1"
     module: ejabberd_s2s_in
+
+  ## Not a way in, but where /websocket below has its stanza limits from - see
+  ## C2S_PORT at the top.
+  -
+    port: $C2S_PORT
+    ip: "127.0.0.1"
+    module: ejabberd_c2s
+    starttls_required: true
 
   ## The way in for our client: it speaks XMPP over WebSocket (RFC 7395), not
   ## over the raw 5222 stream. Without this handler there would be no way in

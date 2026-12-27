@@ -11220,6 +11220,68 @@ measurement and the three ways out; the smallest is a context built from a copy
 the cache owns. Once that is in, `_ourCert` can be disposed like `_ca` and the
 pragma goes.
 
+### D149. Eighteen red nights, and four causes one behind the other ✅
+
+From 10 to 27 Dec every nightly of this suite, of Ratatoskr and of XMPPConsole
+was red, and eight of XMPPWebApp's eighteen. None of the four repositories had changed.
+Nobody had looked, which is a finding of its own and not repaired here.
+
+#### What it was
+
+| | where | what helped |
+|---|---|---|
+| Hermod asks for `Microsoft.Extensions.Logging` 11.0.1, the four named 11.0.0 - NU1605, before the first test | every lane at master | 11.0.1 |
+| Styx references `MetrologicalCBOR.NET` as a sibling since 20 Dec | the same lanes, hidden behind the first | a further submodule here and in both applications, a further checkout in Ratatoskr |
+| `CBORMap` moved there, and Hermod writes `SameSite=Strict` instead of `strict` | tests of XMPPWebApp, hidden behind the second | a `using`, and a comparison that ignores case as the attribute does |
+| ejabberd 26.12, released on 22 Dec, ends every WebSocket stream in a `badarg` | the upstream lane, 52 of 137 | an `ejabberd_c2s` listener in the setup |
+
+**The last one is ejabberd's, not ours.** Its WebSocket handler takes the stanza
+limits from the first `ejabberd_c2s` listener and hands them to the XML parser.
+Without such a listener - this setup had none, since nobody here dials it -
+`ejabberd_c2s_config:get_c2s_limits/0` answers `[]`, the limits become
+`{undefined, undefined}`, and `fxml_stream:parse_element/2` refuses them. Read
+in the 26.12 source and in the lane's peer log; not reported upstream so far.
+
+#### What the compiler had said all along
+
+Ratatoskr built with 18 warnings, XMPPWebApp's tests with one more. There are
+none now, and no pragma took any of them away. One was a fault: a room presence
+without an `<item/>` ended in a `NullReferenceException`, because
+`info?.Item with { ... } ?? ...` copies first and falls back second. Two rounds
+in `MultiUserChatTests` were red before the change and are green after it.
+
+`S2SStream.AbortAsync` was called without `await` in nine places. The compiler
+named seven; the other two stood behind a `?.`, where it says nothing.
+
+#### Two tests that asked too early
+
+- `ARevokedSession_StopsReceivingEvents` (XMPPWebApp) was the only red test of
+  the pinned lane in the ten red nights looked at. It counted events and read
+  the number before it sent the sign-out. It now opens a conversation after the
+  sign-out and asks whether *that* one arrived. 21 of 21, and red both with the
+  gate removed and with the gate asked after the write.
+- `TheStreamEndsWithInternalServerError` (Ratatoskr) looked for the `<close/>`
+  once the server had closed, not once the client had read it. Red once, with
+  eight parts of the suite side by side; it waits for it now.
+
+#### Measured
+
+Hermod `48b0e6c2`, Styx `60fc2215`, MetrologicalCBOR.NET `82cc7c10`:
+
+| | |
+|---|---|
+| this suite in WSL, Debian's Prosody 13.0.1 `u3` and ejabberd 24.12 | 137 of 137 |
+| the same, Prosody 13.0.9 and ejabberd 26.12 from upstream | 137 of 137 |
+| Ratatoskr, 1451 tests | Windows 1448 and 3 skipped, Debian 1450 and 1 |
+| XMPPConsole | 29 of 29 |
+| XMPPWebApp, 263 tests, on Windows | 258 and 5 skipped |
+
+#### Also
+
+Both READMEs denied what D121 and D125 had built and what rotates the signed
+prekey since; XMPPWebApp's spoke of a licence without the file being there, and
+its seven npm advisories, all in build tools, are gone.
+
 ## Later
 ### Test suite
 - ~~**The far-side tests decide by platform, not by reachability.**~~ The ones

@@ -225,6 +225,13 @@ has it in the reference assembly. What .NET 11 does bring is the low-level
 `SslStream` as approved or on `TlsSession` is still being discussed in the
 issue. So .NET 12 at the earliest, and only once an implementation is merged.
 
+`SslStream` is no longer the only way there, though. Since 13 Nov 2026 Hermod
+carries a second TLS stack, built on BouncyCastle and chosen per connection,
+and its `TLSSession.ExportKeyingMaterial` is what RFC 9266 asks for. The client
+does not reach it — it dials through .NET's `ClientWebSocket` — so using it
+would mean moving the client to Hermod's own WebSocket client first. Nobody has
+tried that yet.
+
 ### RFC 7622 — JID handling
 
 `JidUtilities` splits, checks and compares JIDs under RFC 7622; checked against
@@ -318,8 +325,8 @@ The two applications are checked out under `libs/` and built against the
 Ratatoskr pinned *here*, not the one they pin themselves — which is deliberately
 a different revision as often as not, and is what has caught four signature
 changes before the other repository reached them (D99, D110). Both carry their
-own Hermod, Styx and Ratatoskr as submodules so that a plain clone of either
-builds; nothing here may therefore init recursively, or two revisions of the
+own Hermod, Styx, MetrologicalCBOR.NET and Ratatoskr as submodules so that a
+plain clone of either builds; nothing here may therefore init recursively, or two revisions of the
 library under test would end up in one solution.
 
 **Building this solution needs npm**, which it did not before D112's round:
@@ -1032,17 +1039,18 @@ distribution, session store and the wiring.
   account behind a nickname produces a message that does not decrypt rather than
   one that decrypts as the wrong person. What it does not stop is the service
   adding an occupant — in a room, the service decides who is in the conversation
-- The Signed PreKey is not rotated on its own — `RotateSignedPreKey` exists, a
-  schedule for it does not
+- **The Signed PreKey is rotated when OMEMO is switched on, not on a clock.**
+  Once it is older than `SignedPreKeyMaxAge` (seven days by default) the next
+  start replaces it; a client that runs for a month without a restart rotates
+  once, at the end of that month
 
 ### Feature scope
 - ~~No Multi-User Chat (XEP-0045)~~ The visiting and moderating halves since
   D116 and D117
 - ~~No Message Archive Management (XEP-0313)~~ The asking half since D118
 - **OMEMO (XEP-0384) is finished** — seven stages, D62 to D68. See the section
-  of its own further below. And there is no foreign OMEMO client here to check
-  that against — what is checked is the agreement with the text, not with
-  reality
+  of its own above. Checked against python-omemo since D69, and against no real
+  client over a real connection — see the limits there
 - ~~No HTTP File Upload (XEP-0363)~~ The asking half since D119 and the serving
   half since D120 — the latter in the **test server**, where it belongs: handing
   out slots and taking files is a service, not a client. The client does not

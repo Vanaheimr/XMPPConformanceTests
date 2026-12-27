@@ -103,11 +103,11 @@ jobs:
         if: runner.os == 'Windows'
         run: git config --system core.longpaths true
 
-      # The checkout gets Styx, Hermod, Ratatoskr and XMPPConsole at the
+      # The checkout gets the libraries and both applications at the
       # revisions the gitlinks name. That is the point: the gate tests the
       # pinned set, which is what a fresh clone would build. Testing against
       # Ratatoskr's current master is the nightly's job, and deliberately a
-      # different question. All four .gitmodules URLs are public
+      # different question. All .gitmodules URLs are public
       # (https://github.com/Vanaheimr/…), which is what lets this work with no
       # deploy key and no URL rewriting.
       #
