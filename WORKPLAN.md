@@ -11473,6 +11473,67 @@ Ratatoskr `de6e5c7`, the other pins as in D150:
 | Ratatoskr on Debian 13 | 1469 passed, 1 skipped |
 | this suite in WSL, Debian's Prosody 13.0.1 `u3` and ejabberd 24.12 | 141 of 141 |
 
+### D153. Two who begin at the same moment go on reading each other ✅ — and the prekey is drawn at random
+
+The two faults D152 left open, repaired in Ratatoskr `e54f8b8`.
+
+**First messages that cross.** The specification has a key exchange replace the
+session that is there (§5.6), and that is what happened, on both sides at once:
+each threw away the session the other had just taken over. It still replaces it
+for writing. The replaced one is kept for reading, three of them at most, and
+comes to the front again as soon as a message can be read in it.
+
+| who is on the other side | what brings the two together |
+|---|---|
+| a client that keeps the replaced session too | the first message that answers another |
+| a client that keeps one session, python-omemo for example | its next message, which comes in the session it kept |
+
+python-omemo sends that next message by itself: the empty answer to our key
+exchange. Until it is here we write in a session it has dropped, and what we
+write in that moment is lost. The gap is one round trip, and it is in the README.
+
+*Considered and not done:* staying in one's own session until it is answered.
+That closes the gap. But a session nobody has answered is often one the other
+side could not read, and whoever then begins a new one to say so would be
+answered in the unreadable one.
+
+**Two senders, one absent device.** `X3DH.Initiate` draws the prekey at random,
+as §5.4 asks. Two senders still meet once in a hundred times. Section 6 suggests
+keeping a spent prekey until everything put aside has been read, which would
+close that too. It is not done.
+
+#### Asked
+
+`BothSidesOpeningAtOnceCanGoOnTalking` lets a session of python-omemo's own
+`SessionManager` and one of ours cross, and then talks for three rounds. The
+round from D112 asks for the first two messages and stops where the fault
+begins. With Ratatoskr `c587871` the new one is **red**: python-omemo cannot read
+what we write next.
+
+In Ratatoskr seven tests of its own, by mutation:
+
+| | red |
+|---|---|
+| nothing replaced is kept | six |
+| it is kept and never comes to the front | two |
+| the first prekey is taken again | one |
+
+#### Measured
+
+The other pins as in D150. Ratatoskr's moves past `4f7eb84` as well, which is
+about logins and reconnecting and not about OMEMO:
+
+| | |
+|---|---|
+| Ratatoskr on Windows | 1481 passed, 3 skipped — one of them on the second attempt |
+| Ratatoskr on Debian 13 | 1483 passed, 1 skipped |
+| this suite in WSL, Debian's Prosody 13.0.1 `u3` and ejabberd 24.12 | 142 of 142 |
+
+The second attempt was `TwoServersFindEachOtherThroughDnsAlone`. It asks for a
+free port, lets go of it and takes it again, and with three parts of the suite
+running side by side something else was quicker. Alone it passed three times out
+of three. The gap is in the test and was there before.
+
 ## Later
 ### Test suite
 - ~~**The far-side tests decide by platform, not by reachability.**~~ The ones

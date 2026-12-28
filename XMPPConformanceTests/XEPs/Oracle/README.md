@@ -114,9 +114,9 @@ In both directions, and that is the point:
 | **It accepts our bundle** | checking our signature over the signed prekey with its own notion of what that signature covers |
 | **We read what it writes** | bundle encoding, order of the four Diffie-Hellmans, X3DH info string, the `0xFF` prefix, the contribution from both identity keys, ratchet start, info strings of the root chain and of the message key, the constants `0x01`/`0x02`, protobuf field numbers, embedding of the ciphertext, truncation of the HMAC, derivation of the payload |
 | **It reads what we write** | the same from the other side — and the split of our `<key kex='true'/>` into key exchange and wrapped message |
-| **A session goes on** | later messages, messages out of order, and the key exchange that is repeated until an answer comes |
+| **A session goes on** | later messages, messages out of order, the key exchange that is repeated until an answer comes, and a conversation both sides opened in the same moment |
 
-The last one is asked of python-omemo's own `SessionManager` (the `client` mode)
+The last two are asked of python-omemo's own `SessionManager` (the `client` mode)
 and not of its backend: whether a key exchange goes along again, and whether an
 incoming one belongs to the session that is there, is decided up there. In the
 modes below it the test decides that, so they could not have found it missing.

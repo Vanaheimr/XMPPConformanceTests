@@ -1468,6 +1468,67 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
 
         #endregion
 
+        #region BothSidesOpeningAtOnceCanGoOnTalking()
+
+        /// <summary>
+        /// Both sides open a session at once - and the conversation goes on.
+        /// </summary>
+        /// <remarks>
+        /// <see cref="BothSidesOpeningAtOnceLeavesBothMessagesReadable"/> asks
+        /// for the first two messages and stops there, and that is exactly how
+        /// far it went: everything after them was lost, in both directions
+        /// (D152, D153).
+        ///
+        /// The reference keeps one session per device and drops its own for
+        /// ours. We take over theirs and keep ours for reading - so its empty
+        /// answer, which comes in ours, tells us where it is. Two clients of
+        /// this house could not show that: both keep both.
+        /// </remarks>
+        [Test]
+        public async Task BothSidesOpeningAtOnceCanGoOnTalking()
+        {
+
+            using var them = new ReferenceClient();
+
+            // Neither has seen anything of the other.
+            var ours    = await them.WeWrite("ours");
+            var theirs  = them.Go(Written("theirs")).Sent.Single();
+
+            Assert.That(new[] { ours.IsKeyExchange, theirs.IsKeyExchange }, Is.EqualTo(new[] { true, true }),
+                        "One of the two did not open a session, so nothing has crossed.");
+
+            Assert.That(await them.WeRead(theirs), Is.EqualTo("theirs"));
+
+            var reading = them.Go(Handed(ours));
+
+            Assert.That(reading.Read[0], Does.Contain("ours"));
+            Assert.That(reading.Sent,    Is.Not.Empty, "The reference has not answered the key exchange.");
+
+            foreach (var empty in reading.Sent)
+                Assert.That(await them.WeRead(empty), Is.Null, "There is nothing in it to show.");
+
+            for (var round = 1; round <= 3; round++)
+            {
+
+                var fromUs    = await them.WeWrite($"ours {round}");
+
+                Assert.That(fromUs.IsKeyExchange, Is.False,
+                            "The reference has answered, and we go on as though it had not.");
+
+                var fromThem  = them.Go(Handed(fromUs), Written($"theirs {round}"));
+
+                Assert.That(fromThem.Read[0], Does.Contain($"ours {round}"),
+                            "We answered in a session the reference has dropped.");
+
+                Assert.That(await them.WeRead(fromThem.Sent.Single()), Is.EqualTo($"theirs {round}"),
+                            "The reference writes in the session we opened, and we have thrown it away.");
+
+            }
+
+        }
+
+        #endregion
+
         #region (private) A whole device of the reference
 
         /// <summary>
