@@ -1043,6 +1043,14 @@ distribution, session store and the wiring.
   Once it is older than `SignedPreKeyMaxAge` (seven days by default) the next
   start replaces it; a client that runs for a month without a restart rotates
   once, at the end of that month
+- **The key exchange is sent once, and understood once.** XEP-0384, section 4.3,
+  has it repeated with every message until the recipient answers. Here it goes
+  out with the first message only, and one that comes in repeated is not read —
+  so of two messages in a row from a client that does repeat it, the second is
+  lost (D151)
+- What was sent encrypted **while nobody was connected** is read on return,
+  against Prosody and ejabberd alike, provided the keys are in hand before
+  connecting (`UseOmemo`, D151)
 
 ### Feature scope
 - ~~No Multi-User Chat (XEP-0045)~~ The visiting and moderating halves since

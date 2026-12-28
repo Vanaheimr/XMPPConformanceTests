@@ -157,8 +157,8 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
         /// presence has been <i>written</i>; whether the server has <i>handled</i>
         /// it is a later moment, and a stanza that arrives at this account in
         /// between is at the mercy of the service. Prosody keeps it and hands it
-        /// over afterwards; ejabberd, configured here without
-        /// <c>mod_offline</c>, bounces it and it is gone.
+        /// over afterwards; ejabberd, until D151 configured here without
+        /// <c>mod_offline</c>, bounced it and it was gone.
         ///
         /// Both are allowed, which is the point: a round that does not wait is
         /// not measuring the question it asks, it is measuring whose default
@@ -168,7 +168,14 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
         /// one stream’s stanzas in order, so an answer to something sent after
         /// the presence is proof that the presence is done with.
         /// </remarks>
-        protected async Task<XMPPClient> ConnectAsync(String localPart = User)
+        /// <param name="localPart">Who logs in.</param>
+        /// <param name="beforeConnecting">
+        /// What has to be in place by the time the first presence goes out. What
+        /// the server kept for this account arrives in answer to it, which is
+        /// before this method returns.
+        /// </param>
+        protected async Task<XMPPClient> ConnectAsync(String               localPart         = User,
+                                                      Action<XMPPClient>?  beforeConnecting  = null)
         {
 
             var directory = CertDirectory;
@@ -196,6 +203,8 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
 
             var client = new XMPPClient(connection);
             _clients.Add(client);
+
+            beforeConnecting?.Invoke(client);
 
             await client.ConnectAsync();
 

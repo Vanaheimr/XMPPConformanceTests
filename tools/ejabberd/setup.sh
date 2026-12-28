@@ -443,6 +443,11 @@ modules:
 
   mod_mam:
     default: always
+
+  ## XEP-0160: keeps what is sent to somebody who is away and hands it over on
+  ## their next presence. Prosody loads its counterpart unasked; without this
+  ## one ejabberd answers <service-unavailable/> and keeps nothing.
+  mod_offline: {}
 CFG
 
 # ------------------------------------------------------------------ start ---

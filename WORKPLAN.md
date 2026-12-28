@@ -11350,6 +11350,64 @@ plausible enough that nobody opened the file that would have refuted it. **A
 test is not weakened on an assumption about somebody else's default.** The
 default is one `grep` away.
 
+### D151. What was sent encrypted to somebody away ✅ — and a key exchange said only once
+
+Ratatoskr `3480dcb` reads what was sent encrypted while nobody was connected:
+`UseOmemo` takes the keys in hand before connecting. Nothing had asked that of a
+foreign server. `WhatWasSentEncryptedToSomebodyAwayIsReadOnTheirReturn` does,
+against both: Bob publishes his keys and goes, Alice writes to him for the first
+time, Bob comes back with the keys from the file.
+
+#### What it says
+
+| | Prosody | ejabberd |
+|---|---|---|
+| keys in hand before connecting | both messages read | both messages read |
+| keys taken in hand once connected | **red**: 0 of 2 | **red**: 0 of 2 |
+| the setup without `mod_offline` | not asked, it is loaded by default | **red**: 0 of 2 |
+
+It also asks that the spent prekey is gone from the bundle and replaced, that
+the messages carry the stamp of XEP-0203, and that Bob can answer.
+
+**The ejabberd setup kept nothing for anybody away** until now; `mod_offline` is
+in it since. The rounds that were there before are unaffected.
+
+#### The first version of the round was wrong
+
+Green against Debian's servers, then red in the full run against ejabberd 26.12,
+then green five times by itself. ejabberd's log had it: Bob's presence was
+handled at 11:33:50.332, and Alice's first message was put aside at 50.358. It
+came out at his next login, eleven seconds later and in another round. Alice
+had only written the message; nothing said that the server was done with it. She
+now sends a ping after the two messages and waits for the answer.
+
+#### What that red run showed besides, and what is open
+
+Alice's second message did arrive, and Bob could not read it: it carried no key
+exchange. XEP-0384, section 4.3, has the exchange sent **with every message until
+the recipient answers**, precisely because the first may be lost or late.
+Measured with two managers in one process:
+
+- **Ratatoskr sends it with the first message only.** If that one is lost, every
+  further one is unreadable until the recipient writes.
+- **Ratatoskr does not understand it repeated.** A key exchange for a session
+  that already stands is to be recognised by its ephemeral key, and only the
+  message in it decrypted. Ratatoskr builds the session anew, does not find the
+  spent prekey, and the message is lost. So of two messages in a row from a
+  client that follows the section, the second cannot be read. python-omemo is
+  such a client, and the oracle's rounds do not ask this.
+
+Both are faults of the client, not of a server, and not repaired here.
+
+#### Measured
+
+The same pins as D150, in WSL:
+
+| | |
+|---|---|
+| Debian's Prosody 13.0.1 `u3` and ejabberd 24.12 | 139 of 139 |
+| Prosody 13.0.9 and ejabberd 26.12 from upstream | 139 of 139 |
+
 ## Later
 ### Test suite
 - ~~**The far-side tests decide by platform, not by reachability.**~~ The ones
