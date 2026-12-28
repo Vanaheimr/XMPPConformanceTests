@@ -114,6 +114,12 @@ In both directions, and that is the point:
 | **It accepts our bundle** | checking our signature over the signed prekey with its own notion of what that signature covers |
 | **We read what it writes** | bundle encoding, order of the four Diffie-Hellmans, X3DH info string, the `0xFF` prefix, the contribution from both identity keys, ratchet start, info strings of the root chain and of the message key, the constants `0x01`/`0x02`, protobuf field numbers, embedding of the ciphertext, truncation of the HMAC, derivation of the payload |
 | **It reads what we write** | the same from the other side — and the split of our `<key kex='true'/>` into key exchange and wrapped message |
+| **A session goes on** | later messages, messages out of order, and the key exchange that is repeated until an answer comes |
+
+The last one is asked of python-omemo's own `SessionManager` (the `client` mode)
+and not of its backend: whether a key exchange goes along again, and whether an
+incoming one belongs to the session that is there, is decided up there. In the
+modes below it the test decides that, so they could not have found it missing.
 
 **Every single one of these points was a surviving mutant or a reading find in
 D62 to D65.** This setup would have caught them all.
@@ -161,8 +167,6 @@ somebody else's implementation.
   foreign check but the same assumption twice.
 - **The `<encrypted/>` element and the PEP nodes.** Both sit above the layer
   the library offers.
-- **A conversation over several messages.** What is checked is the beginning of
-  a session, not its course.
 - **A real client over a real connection.** Conversations, Dino and Gajim still
   largely speak OMEMO 0.3.0 (`eu.siacs.conversations.axolotl`); checking
   against those would mean building a second version first.

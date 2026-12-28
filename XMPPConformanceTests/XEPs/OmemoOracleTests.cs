@@ -1369,6 +1369,254 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
 
         #endregion
 
+        #region WeReadEveryMessageOfAReferenceStillWaitingForAnAnswer()
+
+        /// <summary>
+        /// The reference writes twice before we answer. Both messages carry the
+        /// key exchange, and both have to be readable.
+        /// </summary>
+        /// <remarks>
+        /// XEP-0384, section 4.3: the exchange is repeated until an answer
+        /// comes. <b>Two clients of this house could not have found it
+        /// missing</b> - neither repeated anything, so neither ever saw a
+        /// repetition. What was lost was the second of two messages in a row
+        /// from everybody else (D151, D152).
+        ///
+        /// Asked of the library's own session manager and not of the backend
+        /// the other rounds use: down there it is the caller who says whether a
+        /// key exchange goes along.
+        /// </remarks>
+        [Test]
+        public async Task WeReadEveryMessageOfAReferenceStillWaitingForAnAnswer()
+        {
+
+            using var them = new ReferenceClient();
+
+            var opening = them.Go(Written("one"), Written("two"));
+
+            Assert.That(opening.Sent.Select(message => message.IsKeyExchange), Is.EqualTo(new[] { true, true }),
+                        "The reference does not repeat its key exchange, so this measures nothing.");
+
+            Assert.That(await them.WeRead(opening.Sent[0]), Is.EqualTo("one"));
+            Assert.That(await them.WeRead(opening.Sent[1]), Is.EqualTo("two"),
+                        "The second message brought the key exchange along again, and we did not " +
+                        "recognise the session it belongs to.");
+
+            var answer = await them.WeWrite("yes");
+
+            Assert.That(answer.IsKeyExchange, Is.False, "They began this session, not we.");
+
+            var afterwards = them.Go(Handed(answer), Written("three"));
+
+            Assert.That(afterwards.Read[0], Does.Contain("yes"));
+
+            Assert.That(afterwards.Sent.Single().IsKeyExchange, Is.False,
+                        "The reference has not taken our answer for one.");
+
+            Assert.That(await them.WeRead(afterwards.Sent.Single()), Is.EqualTo("three"));
+
+        }
+
+        #endregion
+
+        #region TheReferenceReadsUsWithoutOurFirstMessageAndItsAnswerEndsTheRepetition()
+
+        /// <summary>
+        /// We write twice, and the first message is late. The reference reads
+        /// the second on its own - and the empty answer it sends by itself is
+        /// what ends the repetition.
+        /// </summary>
+        /// <remarks>
+        /// The empty answer is the part no test of ours could have asked for:
+        /// this client sends none. It carries neither a payload nor a key
+        /// exchange, and it used to be read as a key exchange all the same.
+        /// </remarks>
+        [Test]
+        public async Task TheReferenceReadsUsWithoutOurFirstMessageAndItsAnswerEndsTheRepetition()
+        {
+
+            using var them = new ReferenceClient();
+
+            var late    = await them.WeWrite("one");
+            var second  = await them.WeWrite("two");
+
+            Assert.That(new[] { late.IsKeyExchange, second.IsKeyExchange }, Is.EqualTo(new[] { true, true }),
+                        "Nothing has come back yet, so both have to bring the key exchange along.");
+
+            var theirs = them.Go(Handed(second), Handed(late));
+
+            Assert.That(theirs.Read[0], Does.Contain("two"));
+            Assert.That(theirs.Read[1], Does.Contain("one"));
+
+            Assert.That(theirs.Sent, Is.Not.Empty, "The reference has not answered the key exchange.");
+
+            Assert.That(theirs.Sent.Select(message => message.Payload is null && !message.IsKeyExchange),
+                        Is.All.True,
+                        "What it answers with is expected to be empty and without a key exchange.");
+
+            foreach (var empty in theirs.Sent)
+                Assert.That(await them.WeRead(empty), Is.Null, "There is nothing in it to show.");
+
+            var third = await them.WeWrite("three");
+
+            Assert.That(third.IsKeyExchange, Is.False,
+                        "The reference has answered, and we go on as though it had not.");
+
+            Assert.That(them.Go(Handed(third)).Read[0], Does.Contain("three"));
+
+        }
+
+        #endregion
+
+        #region (private) A whole device of the reference
+
+        /// <summary>
+        /// One message to one device, as it stands on the wire.
+        /// </summary>
+        private sealed record OnTheWire(UInt32   SenderDeviceId,
+                                        Byte[]   Key,
+                                        Boolean  IsKeyExchange,
+                                        Byte[]?  Payload);
+
+        /// <summary>
+        /// Something the reference is to write.
+        /// </summary>
+        private static Object Written(String text)
+
+            => new Dictionary<String, Object> {
+                   ["write"] = new SceEnvelope([new XElement("body", text)],
+                                               From: "oracle@example.org",
+                                               Time: DateTimeOffset.UtcNow).
+                                   ToXml().
+                                   ToString(SaveOptions.DisableFormatting)
+               };
+
+        /// <summary>
+        /// Something the reference is to read.
+        /// </summary>
+        private static Object Handed(OnTheWire message)
+
+            => new Dictionary<String, Object> {
+                   ["read"] = new Dictionary<String, Object?> {
+                                  ["key"]      = B64(message.Key),
+                                  ["kex"]      = message.IsKeyExchange,
+                                  ["payload"]  = message.Payload is null ? null : B64(message.Payload)
+                              }
+               };
+
+        /// <summary>
+        /// A device run by the reference's own session manager, and ours facing
+        /// it - both keep their sessions from one step to the next.
+        /// </summary>
+        private sealed class ReferenceClient : IDisposable
+        {
+
+            private static readonly JID      us      = JID.Parse(TheirViewOfUs);
+            private static readonly JID      oracle  = JID.Parse("oracle@example.org");
+
+            private readonly String          state   = Path.Combine(Path.GetTempPath(), $"orakel-state-{Guid.NewGuid():N}.json");
+            private readonly OmemoManager    ours;
+            private readonly OmemoBundle     bundle;
+            private readonly UInt32          deviceId;
+
+            public ReferenceClient()
+            {
+
+                ours = new OmemoManager(
+                           new OmemoMemoryStore(),
+                           us,
+                           fetchDeviceList: jid    => Task.FromResult<(OmemoDeviceList? List, PepLookup Lookup)>(
+                                                          (new OmemoDeviceList(jid == oracle
+                                                                                   ? [new OmemoDevice(deviceId)]
+                                                                                   : []),
+                                                           PepLookup.Published)),
+                           fetchBundle:     (_, _) => Task.FromResult<(OmemoBundle? Bundle, PepLookup Lookup)>(
+                                                          (bundle, PepLookup.Published)));
+
+                var theirs  = Ask([]).GetProperty("bundle");
+
+                bundle      = BundleFrom(theirs);
+                deviceId    = theirs.GetProperty("device_id").GetUInt32();
+
+            }
+
+            private JsonElement Ask(Object[] steps)
+            {
+
+                var (_, output, _) = Call("client",
+                                          new Dictionary<String, Object> {
+                                              ["state"]  = PathOver(state),
+                                              ["jid"]    = oracle.ToString(),
+                                              ["peer"]   = AsJob(ours.Identity, us.ToString()),
+                                              ["steps"]  = steps
+                                          });
+
+                return Reply(output);
+
+            }
+
+            /// <summary>
+            /// Lets the reference take the given steps. "Read" has one entry per
+            /// step, "Sent" everything it put on the wire on the way.
+            /// </summary>
+            public (IReadOnlyList<String?> Read, IReadOnlyList<OnTheWire> Sent) Go(params Object[] steps)
+            {
+
+                var reply = Ask(steps);
+
+                return ([.. reply.GetProperty("steps").EnumerateArray().
+                                  Select(step => step.TryGetProperty("plaintext", out var plaintext)
+                                                     ? plaintext.GetString()
+                                                     : null)],
+
+                        [.. reply.GetProperty("sent").EnumerateArray().
+                                  Select(sent => new OnTheWire(
+                                                     sent.GetProperty("sender_device_id").GetUInt32(),
+                                                     Convert.FromBase64String(sent.GetProperty("key").GetString()!),
+                                                     sent.GetProperty("kex").GetBoolean(),
+                                                     sent.GetProperty("payload").GetString() is String payload
+                                                         ? Convert.FromBase64String(payload)
+                                                         : null))]);
+
+            }
+
+            public async Task<OnTheWire> WeWrite(String text)
+            {
+
+                var result = await ours.EncryptAsync([oracle], [new XElement("body", text)]);
+
+                Assert.That(result.Skipped.Where(device => device.Jid == oracle), Is.Empty,
+                            "We could not encrypt to the reference at all.");
+
+                var key = result.Element.KeyFor(oracle, deviceId)!;
+
+                return new OnTheWire(ours.Identity.DeviceId, key.Data, key.IsKeyExchange, result.Element.Payload);
+
+            }
+
+            public async Task<String?> WeRead(OnTheWire message)
+            {
+
+                var element = new OmemoEncryptedElement(
+                                  message.SenderDeviceId,
+                                  new Dictionary<JID, IReadOnlyList<OmemoKey>> {
+                                      [us] = [new OmemoKey(ours.Identity.DeviceId, message.Key, message.IsKeyExchange)]
+                                  },
+                                  message.Payload);
+
+                return (await ours.DecryptAsync(element, oracle))?.Content.First().Value;
+
+            }
+
+            public void Dispose()
+            {
+                try { File.Delete(state); } catch { /* does not matter */ }
+            }
+
+        }
+
+        #endregion
+
         #region (private) Building a session against the oracle
 
         /// <summary>

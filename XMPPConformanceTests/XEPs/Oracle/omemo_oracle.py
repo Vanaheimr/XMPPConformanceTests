@@ -23,6 +23,9 @@ Usage
     omemo_oracle.py decrypt <job.json>   decrypts the FIRST message of a session
     omemo_oracle.py continue <job.json>  decrypts a LATER one, in a session
                                          that already exists
+    omemo_oracle.py client <job.json>    a whole device: reads and writes a list
+                                         of messages, and the library decides by
+                                         itself what each of them needs
 
 `encrypt` and `empty` take an optional "state", and then the session they open
 stays. Without it every call is a device of its own, which is right for a single
@@ -55,7 +58,17 @@ from twomemo.twomemo import (
     PlainKeyMaterialImpl,
     Twomemo,
 )
-from omemo import Storage, Just, Nothing, Maybe
+from omemo import (
+    DeviceInformation,
+    DeviceList,
+    Just,
+    Maybe,
+    Message,
+    Nothing,
+    SessionManager,
+    Storage,
+    TrustLevel,
+)
 
 
 def b64(data: bytes) -> str:
@@ -149,6 +162,12 @@ async def mode_bundle(job: Dict[str, Any]) -> Dict[str, Any]:
         job.get("jid", "oracle@example.org"),
         job.get("device_id", 1),
     )
+
+    return bundle_as_json(bundle)
+
+
+def bundle_as_json(bundle: BundleImpl) -> Dict[str, Any]:
+    """A bundle in the shape our side reads."""
 
     return {
         "jid": bundle.bare_jid,
@@ -334,6 +353,153 @@ async def mode_continue(job: Dict[str, Any]) -> Dict[str, Any]:
     return {"plaintext": plaintext.decode("utf-8")}
 
 
+def client_for(peer: BundleImpl, published: list, sent: list):
+    """
+    The library's own SessionManager, with nothing behind it but this job.
+
+    Everything above works on the backend, and there the caller says what a
+    message is: the first of a session, or a later one. Whether a key exchange
+    goes along again, whether an incoming one belongs to the session that is
+    there, whether it is owed an answer - none of that is decided down there.
+    The SessionManager decides it, and it has to be the one of the library: a
+    copy of its rules written here would be checked against our own reading.
+
+    It only wants a network, and gets the smallest one there is: a bundle to
+    fetch, a device list to read, and lists that keep what it sends out.
+    """
+
+    class Client(SessionManager):
+
+        @staticmethod
+        async def _upload_bundle(bundle) -> None:
+            published[:] = [bundle]
+
+        @staticmethod
+        async def _download_bundle(namespace: str, bare_jid: str, device_id: int):
+            return peer
+
+        @staticmethod
+        async def _delete_bundle(namespace: str, device_id: int) -> None:
+            pass
+
+        @staticmethod
+        async def _upload_device_list(namespace: str, device_list: DeviceList) -> None:
+            pass
+
+        @staticmethod
+        async def _download_device_list(namespace: str, bare_jid: str) -> DeviceList:
+            return {peer.device_id: None} if bare_jid == peer.bare_jid else {}
+
+        async def _evaluate_custom_trust_level(self, device: DeviceInformation) -> TrustLevel:
+            return TrustLevel.TRUSTED
+
+        async def _make_trust_decision(self, undecided, identifier) -> None:
+            pass
+
+        @staticmethod
+        async def _send_message(message: Message, bare_jid: str) -> None:
+            sent.append(message)
+
+    return Client
+
+
+def on_the_wire(message: Message) -> Dict[str, Any]:
+    """What belongs inside <key/> and <payload/> of a message to one device."""
+
+    ((key, exchange),) = message.keys
+
+    authenticated = key.serialize()
+
+    return {
+        "sender_device_id": message.device_id,
+        "kex": exchange is not None,
+        "key": b64(authenticated if exchange is None else exchange.serialize(authenticated)),
+        "payload": None if message.content.empty else b64(message.content.ciphertext),
+    }
+
+
+async def mode_client(job: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    A device that goes on from call to call, by way of its "state".
+
+    "peer" is our bundle, "steps" what happens to it one after the other:
+    {"read": {key, kex, payload}} or {"write": "text"}. What comes back is one
+    entry per step - and "sent", everything that belongs on the wire, in order.
+    That is where the messages show up nobody asked for: the empty answer to a
+    key exchange is sent by the library on its own.
+    """
+
+    peer = await our_bundle(job["peer"])
+    storage = InMemoryStorage(job["state"])
+    published: list = []
+    sent: list = []
+
+    client = await client_for(peer, published, sent).create(
+        [Twomemo(storage)], storage, job["jid"], None, "blind"
+    )
+
+    # A fresh manager waits for the archive and holds its answers back until
+    # somebody says that there is none.
+    await client.after_history_sync()
+
+    # What a server would push by PEP, and nothing here does.
+    await client.refresh_device_list(Twomemo(storage).namespace, peer.bare_jid)
+
+    steps = []
+
+    for step in job["steps"]:
+
+        if "write" in step:
+
+            messages, errors = await client.encrypt(
+                frozenset({peer.bare_jid}),
+                {Twomemo(storage).namespace: step["write"].encode("utf-8")},
+            )
+
+            if errors:
+                raise SystemExit(f"Could not be encrypted: {errors}")
+
+            sent.extend(messages)
+            steps.append({"written": True})
+
+        else:
+
+            read = step["read"]
+            data = unb64(read["key"])
+
+            exchange, authenticated = (
+                KeyExchangeImpl.parse(data) if read["kex"] else (None, data)
+            )
+
+            # The manager wants to find itself among the recipients.
+            own = (await client.get_own_device_information())[0]
+
+            plaintext, _, _ = await client.decrypt(Message(
+                Twomemo(storage).namespace,
+                peer.bare_jid,
+                peer.device_id,
+                ContentImpl(unb64(read["payload"] or "")),
+                frozenset({(
+                    EncryptedKeyMaterialImpl.parse(authenticated, job["jid"], own.device_id),
+                    exchange,
+                )}),
+            ))
+
+            steps.append({
+                "plaintext": None if plaintext is None else plaintext.decode("utf-8")
+            })
+
+    bundle = await Twomemo(storage).get_bundle(
+        job["jid"], (await client.get_own_device_information())[0].device_id
+    )
+
+    return {
+        "bundle": bundle_as_json(bundle),
+        "steps": steps,
+        "sent": [on_the_wire(message) for message in sent],
+    }
+
+
 async def main() -> None:
     mode = sys.argv[1]
 
@@ -352,6 +518,8 @@ async def main() -> None:
         result = await mode_decrypt(job)
     elif mode == "continue":
         result = await mode_continue(job)
+    elif mode == "client":
+        result = await mode_client(job)
     else:
         raise SystemExit(f"Unknown mode: {mode}")
 

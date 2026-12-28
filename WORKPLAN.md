@@ -11408,6 +11408,71 @@ The same pins as D150, in WSL:
 | Debian's Prosody 13.0.1 `u3` and ejabberd 24.12 | 139 of 139 |
 | Prosody 13.0.9 and ejabberd 26.12 from upstream | 139 of 139 |
 
+### D152. The key exchange goes along until somebody answers ✅ — and two more ways to lose a first message
+
+D151 left two faults of the client open, and both are repaired in Ratatoskr
+`de6e5c7`:
+
+- **Sending.** The key exchange goes out with every message until something has
+  come back in that session. An answer is whatever can be read there, an empty
+  message included.
+- **Receiving.** A key exchange with the one-time key of the session that is
+  there belongs to that session, and only the message inside it is read.
+  Anything else begins a new one, as before.
+
+Both need to remember what the session came out of, across a restart too, so the
+stored session has a third field, `Origin`. A file from before has none. Its
+sessions are recognised by whether the message can be read in them, so a sender
+who has been repeating all along is readable after the update.
+
+**A third fault came to light on the way.** A message without a payload was
+taken for a key exchange without looking. The empty answer python-omemo sends to
+a key exchange is not one, so it threw, and it would never have ended the
+repetition.
+
+#### Asked of the library that decides it
+
+The oracle's rounds worked on python-omemo's backend, where the test says
+whether a message is the first of a session. That is why none of them could find
+this. The new `client` mode runs the library's own `SessionManager`, which
+decides for itself when an exchange goes along again, which session an incoming
+one belongs to, and that it is owed an empty answer.
+
+| | Ratatoskr before | now |
+|---|---|---|
+| python-omemo writes twice before we answer | **red**: the second is unreadable | both read |
+| we write twice, the first arrives late, its empty answer ends the repetition | **red**: no key exchange in the second | both read, the third goes without |
+
+In Ratatoskr seven tests of its own, by mutation: five go red when nothing is
+repeated, six when nothing repeated is recognised.
+
+#### Found while reading, measured, and open
+
+Neither is new; Ratatoskr `211d7a4` does the same.
+
+- **Two people writing to each other for the first time at the same moment lose
+  the conversation.** Both first messages arrive. Each side then takes over the
+  session the other one began, both write in one the other has given up, and
+  nothing is readable from there on, in either direction. The oracle's round for
+  this case (D112) asks for the first two messages and stops there.
+- **Two senders beginning with the same absent device collide.**
+  `X3DH.Initiate` takes the first prekey of the bundle, so both take the same
+  one, and whoever is read second cannot be read at all. python-omemo draws one
+  at random.
+
+Section 6 also recommends answering a key exchange with an empty message.
+Ratatoskr does not; the first reply somebody writes does the same, later.
+
+#### Measured
+
+Ratatoskr `de6e5c7`, the other pins as in D150:
+
+| | |
+|---|---|
+| Ratatoskr on Windows | 1467 passed, 3 skipped |
+| Ratatoskr on Debian 13 | 1469 passed, 1 skipped |
+| this suite in WSL, Debian's Prosody 13.0.1 `u3` and ejabberd 24.12 | 141 of 141 |
+
 ## Later
 ### Test suite
 - ~~**The far-side tests decide by platform, not by reachability.**~~ The ones
