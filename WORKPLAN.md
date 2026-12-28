@@ -11240,7 +11240,11 @@ limits from the first `ejabberd_c2s` listener and hands them to the XML parser.
 Without such a listener - this setup had none, since nobody here dials it -
 `ejabberd_c2s_config:get_c2s_limits/0` answers `[]`, the limits become
 `{undefined, undefined}`, and `fxml_stream:parse_element/2` refuses them. Read
-in the 26.12 source and in the lane's peer log; not reported upstream so far.
+in the 26.12 source and in the lane's peer log, reproduced with a configuration
+of ten lines, and filed as
+[processone/ejabberd#4723](https://github.com/processone/ejabberd/issues/4723).
+Once that is fixed the listener in the setup does no harm and is no longer
+needed.
 
 #### What the compiler had said all along
 
