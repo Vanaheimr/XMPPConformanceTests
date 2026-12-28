@@ -717,37 +717,69 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
         /// The other archive: the one the server keeps for this account.
         /// </summary>
         /// <remarks>
-        /// <b>What is asked here is that it answers, not what it kept</b>, and
-        /// the first version of this test got that wrong. It said a message and
-        /// then demanded to find it, which failed against both services and for
-        /// two entirely different reasons: Prosody delivered it and archived
-        /// nothing, ejabberd never delivered it at all.
+        /// <b>This test was right the first time.</b> It said a message and
+        /// demanded to find it (D118), was red, and was then weakened to "an
+        /// answer came back, and an empty page is one" - on the grounds that
+        /// what a server keeps is its policy, and that Prosody by default keeps
+        /// only what was exchanged with somebody in the roster.
         ///
-        /// Neither is a fault in this client. What a server keeps for an account
-        /// - for whom, for how long, whether at all - is its policy, and
-        /// Prosody's default of keeping only what was exchanged with somebody in
-        /// the roster is the careful one. A test that insists on a particular
-        /// answer there is a test of the configuration somebody wrote for it,
-        /// dressed up as conformance.
+        /// Prosody keeps everything by default, and had kept this too. It
+        /// sends the results of one's own archive without a <c>from</c>, which
+        /// RFC 6120, section 8.1.2.1, allows, and this client discarded every
+        /// message without one. The empty page was the client's doing, and the
+        /// weakened test called it an answer until D150.
         ///
-        /// What <b>is</b> ours is the question and the reading of the answer: a
-        /// query the server refuses as malformed, or an answer that cannot be
-        /// read, is this client's problem. So the assertion is that an answer
-        /// came back at all - and an empty page is one. The two tests above say
-        /// what happens to real entries, against an archive that definitely has
-        /// some.
+        /// What is kept is still the server's policy. Both setups therefore say
+        /// it: <c>default_archive_policy</c> for Prosody, <c>default</c> of
+        /// <c>mod_mam</c> for ejabberd.
         /// </remarks>
         [Test]
-        public async Task AnArchiveOfOnesOwnAnswers()
+        public async Task AnArchiveOfOnesOwnKeepsWhatWasSaid()
         {
 
-            var alice = await ConnectAsync();
+            var alice  = await ConnectAsync();
+            var bob    = await ConnectAsync(User2);
 
-            var page = await alice.LastFromArchiveAsync(JID.Parse($"{User2}@{PeerDomain}"), 10);
+            var said   = $"for the archive {Guid.NewGuid():N}";
+            var heard  = new ConcurrentQueue<XMPPMessage>();
+            bob.OnMessage += (t, s, m, ct) => { heard.Enqueue(m); return Task.CompletedTask; };
 
-            Assert.That(page, Is.Not.Null,
-                        $"{PeerName} refused a query to this account's own archive, or said nothing " +
-                        "at all - and an archive that kept nothing would still have answered.");
+            await alice.SendMessageAsync(JID.Parse($"{User2}@{PeerDomain}"), said);
+
+            await WaitFor(() => heard.Any(m => m.Body == said), "the message, at the other end");
+
+            // Two archives and not one: each account has its own, and the two
+            // sides of a conversation are stored on different occasions.
+            foreach (var (whose, client, with) in new[] { (User,  alice, User2),
+                                                          (User2, bob,   User) })
+            {
+
+                var page = await client.LastFromArchiveAsync(JID.Parse($"{with}@{PeerDomain}"), 10);
+
+                Assert.That(page, Is.Not.Null,
+                            $"{PeerName} refused {whose}'s query to an archive of their own.");
+
+                var kept = page!.Messages.Where(m => m.Message.Body == said).ToArray();
+
+                Assert.That(kept, Has.Length.EqualTo(1),
+                            $"{whose} finds the message {kept.Length} times among the {page.Messages.Count} " +
+                            $"{PeerName} handed over.");
+
+                Assert.Multiple(() =>
+                {
+
+                    Assert.That(kept[0].ArchiveId, Is.Not.Empty,
+                                "An entry without a name of its own cannot be paged from.");
+
+                    Assert.That(kept[0].Message.From.Bare, Is.EqualTo(JID.Parse($"{User}@{PeerDomain}")),
+                                "Both archives name the one who said it, not the one who asks.");
+
+                    Assert.That(kept[0].Timestamp,
+                                Is.EqualTo(DateTimeOffset.UtcNow).Within(TimeSpan.FromMinutes(1)));
+
+                });
+
+            }
 
         }
 

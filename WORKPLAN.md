@@ -8160,6 +8160,9 @@ So it asks what is ours: that the query is well formed and the answer readable.
 An empty page is an answer. The room-archive rounds say what happens to real
 entries, against an archive that definitely has some.
 
+*(Wrong, and corrected in D150: Prosody had archived it, and this client threw
+the results away.)*
+
 #### The round
 
 | what | result |
@@ -11285,6 +11288,67 @@ Hermod `48b0e6c2`, Styx `60fc2215`, MetrologicalCBOR.NET `82cc7c10`:
 Both READMEs denied what D121 and D125 had built and what rotates the signed
 prekey since; XMPPWebApp's spoke of a licence without the file being there, and
 its seven npm advisories, all in build tools, are gone.
+
+### D150. The archive that kept nothing had kept it ✅ — and D118 weakened the test that knew
+
+`AnArchiveOfOnesOwnKeepsWhatWasSaid` said a message and demanded to find it in
+the account's own archive. It was red in D118, and D118 turned it into
+`AnArchiveOfOnesOwnAnswers`, for which an empty page is an answer. The reason
+given was policy: Prosody by default keeps only what was exchanged with somebody
+in the roster.
+
+That was assumed and not looked up, and it is not so.
+
+#### What it was
+
+- **Prosody's default is to keep everything**: `default_archive_policy` is
+  `"always"` unless somebody says otherwise (`mamprefs.lib.lua`, 13.0.1).
+- **Prosody sends the results of one's own archive without a `from`.** The query
+  carries no `to`, and `mod_mam` answers with the addresses turned round. RFC
+  6120, section 8.1.2.1, reads a stanza without a `from` as coming from the
+  account itself.
+- **This client discarded every message without a `from`**, before the archive
+  saw it. Ratatoskr `e4fc183` reads it as the RFC does. It was found from the
+  web app, by reading Prosody's source; no test here could have said it.
+
+Both applications have asked that archive since D118, and with Prosody neither
+can have got anything out of it.
+
+#### What changed here
+
+The test demands the message again, under its old name, and in both archives:
+the sender's and the recipient's are stored on different occasions.
+
+| the strict test | Prosody 13.0.1 | ejabberd 24.12 |
+|---|---|---|
+| Ratatoskr `ac77e13`, before the change | **red**: 0 found among 0 handed over | green |
+| Ratatoskr `e4fc183` | green | green |
+
+ejabberd names the account in `from` and was never affected. D118 noted that it
+had not delivered the message at all; that did not happen again, and why it did
+then is not known.
+
+The Prosody setup said `archive_policy = true`. There is no such option, Prosody
+says nothing about it, and the archive kept everything because that is the
+default. It says `default_archive_policy = "always"` now, since a test relies
+on it.
+
+#### Measured
+
+Hermod `92e36430`, Styx `60fc2215`, Ratatoskr `3480dcb`, XMPPConsole `f8582ae`,
+in WSL:
+
+| | |
+|---|---|
+| Debian's Prosody 13.0.1 `u3` and ejabberd 24.12 | 137 of 137 |
+| Prosody 13.0.9 and ejabberd 26.12 from upstream | 137 of 137 |
+
+#### What to keep
+
+A red test was explained by the far side's policy, and the explanation was
+plausible enough that nobody opened the file that would have refuted it. **A
+test is not weakened on an assumption about somebody else's default.** The
+default is one `grep` away.
 
 ## Later
 ### Test suite

@@ -279,10 +279,7 @@ modules_enabled = {
     -- separately, on the component further down - they are two archives and a
     -- client asks them the same way but at different addresses.
     --
-    -- archive_policy has to be said: Prosody's default keeps only what was
-    -- exchanged with somebody in the roster, and the two test accounts have
-    -- each other nowhere. The default is the careful one for a real server and
-    -- would make this archive silently empty here.
+    -- What it keeps is said below, by default_archive_policy.
     "mam";
 
     -- XEP-0163 (and XEP-0084 on top of it). Personal eventing is a module in
@@ -355,7 +352,10 @@ log = {
 data_path    = "$PREFIX/var/lib"
 plugin_paths = { }
 
-archive_policy = true
+-- Everything, whoever it was exchanged with. That is Prosody's default as well;
+-- it stands here because a test relies on it. Until D150 this line read
+-- "archive_policy", an option Prosody does not know and says nothing about.
+default_archive_policy = "always"
 
 VirtualHost "$PEER_DOMAIN"
     ssl = {
