@@ -11335,7 +11335,7 @@ on it.
 
 #### Measured
 
-Hermod `92e36430`, Styx `60fc2215`, Ratatoskr `3480dcb`, XMPPConsole `f8582ae`,
+Hermod `92e3643d`, Styx `60fc2215`, Ratatoskr `3480dcb`, XMPPConsole `f8582ae`,
 in WSL:
 
 | | |
