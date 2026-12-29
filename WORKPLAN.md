@@ -11591,6 +11591,12 @@ XMPPConsole's own CI is red at `48d3673`, on Windows only:
 because Windows still holds the lock file in it. That is the test tidying up and
 not the console, and here it was green.
 
+*Repaired in XMPPConsole `8796e82`, and the pin moved there:* the tests ask for
+the directory again for up to ten seconds, and what is still held then fails
+them as before. Twenty runs did not bring the fault back, so the lock file was
+held on purpose: the same `IOException` without the change, green with it. Its
+CI is green again on both platforms.
+
 ## Later
 ### Test suite
 - ~~**The far-side tests decide by platform, not by reachability.**~~ The ones
