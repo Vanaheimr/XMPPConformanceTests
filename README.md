@@ -435,8 +435,8 @@ far side": on Windows that is WSL, in CI the `debian:13` container, where the
 peers are native on the same loopback and the checks that need the peer to dial
 *in* run instead of skipping.
 
-NUnit in the same versions as `HermodTests` (NUnit 4.6.1, NUnit3TestAdapter
-6.2.0, Test.Sdk 18.8.1). The fixtures are grouped by topic; the namespace stays
+NUnit in the same versions as `RatatoskrTests` (NUnit 5.0.0, NUnit3TestAdapter
+6.3.1, Test.Sdk 18.12.0). The fixtures are grouped by topic; the namespace stays
 flat throughout at `org.GraphDefined.Vanaheimr.Ratatoskr.Tests`, the folders
 only group:
 

@@ -563,11 +563,13 @@ jobs:
       - name: Install what the far sides need
         run: apt-get install -y --no-install-recommends openssl procps python3 wget
 
+      # `true` rather than `recursive`, as in the two jobs above and for the
+      # same reason.
       - uses: actions/checkout@v7
         with:
-          submodules: recursive
+          submodules: true
 
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '11.0.x'
 
