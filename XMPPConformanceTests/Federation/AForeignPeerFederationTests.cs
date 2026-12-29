@@ -102,24 +102,12 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
 
         private   XMPPClient?       _client;
 
-        // The CA is this fixture's own and is disposed in the teardown. The
-        // certificate is not, and NUnit1032 is told so for that field alone.
-        //
-        // Measured in D148, not reasoned: with _ourCert disposed in the
-        // teardown, the reachable rounds after the first go red - "Unable to
-        // connect", our own client to our own server - and with _ca disposed
-        // instead, all ten federation rounds stay green. The reason is in
-        // Hermod: TCPConnection keeps a static SslStreamCertificateContext per
-        // thumbprint, built from whichever X509Certificate2 came first. Every
-        // reachable round loads localhost.pfx anew, gets the same thumbprint,
-        // and is handed the context of the first one - whose key is gone once
-        // that first instance is disposed. So this certificate may not be
-        // disposed while the process lives, by anybody, and the handle goes
-        // with the process.
+        // Both are this fixture's own, loaded anew for every test and disposed
+        // in the teardown. For the certificate that has been possible only since
+        // Hermod 56a1cddd: before it, a disposed one took the key along for every
+        // later server with the same certificate (D148, D154).
         private   X509Certificate2  _ca       = null!;
-#pragma warning disable NUnit1032 // shared with a process-wide cache in Hermod - see above
         private   X509Certificate2  _ourCert  = null!;
-#pragma warning restore NUnit1032
 
         /// <summary>
         /// Our server in the running test.
@@ -238,18 +226,12 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
                 Server = null;
             }
 
-            // The CA is ours: nothing but TrustsTheTestCA reads it, and that
-            // only during this test's handshakes.
-            _ca?.Dispose();
+            // Only now, with the client and the server gone: nothing of this
+            // test shakes hands any more.
+            _ca?.     Dispose();
             _ca       = null!;
 
-            // _ourCert NOT disposed - D141 found that it may not be, D148 why:
-            // Hermod's TCPConnection caches the SslStreamCertificateContext of a
-            // server certificate by its thumbprint for the life of the process,
-            // with the first X509Certificate2 inside it. The next round that
-            // loads the same .pfx gets that context back, and if its
-            // certificate has been disposed, the handshake has no key. The
-            // handle goes with the process.
+            _ourCert?.Dispose();
             _ourCert  = null!;
 
             _guard.AssertClean();

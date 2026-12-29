@@ -325,9 +325,9 @@ The two applications are checked out under `libs/` and built against the
 Ratatoskr pinned *here*, not the one they pin themselves — which is deliberately
 a different revision as often as not, and is what has caught four signature
 changes before the other repository reached them (D99, D110). Both carry their
-own Hermod, Styx, MetrologicalCBOR.NET and Ratatoskr as submodules so that a
-plain clone of either builds; nothing here may therefore init recursively, or two revisions of the
-library under test would end up in one solution.
+own libraries as submodules so that a plain clone of either builds; nothing here
+may therefore init recursively, or two revisions of the library under test would
+end up in one solution.
 
 **Building this solution needs npm**, which it did not before D112's round:
 XMPPWebApp embeds a webpack frontend and its build runs `npm ci` and

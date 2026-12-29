@@ -458,15 +458,9 @@ jobs:
         run: |
           git config --global --add safe.directory '*'
           git submodule foreach 'git fetch origin master && git checkout FETCH_HEAD'
-          # Hermod.csproj has referenced ..\..\TOTP.NET since 28 Dec 2026. The
-          # Hermod pinned here is older and needs none, so it is no submodule
-          # yet; it becomes one when that pin moves past the change, and then
-          # the line above takes care of it.
-          [ -e libs/TOTP.NET ] || git clone --depth 1 https://github.com/Vanaheimr/TOTP.NET.git libs/TOTP.NET
           echo "### Submodule revisions under test" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           git submodule status >> "$GITHUB_STEP_SUMMARY"
-          echo " $(git -C libs/TOTP.NET rev-parse HEAD) libs/TOTP.NET" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/setup-dotnet@v6

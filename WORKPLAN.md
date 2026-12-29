@@ -11534,6 +11534,63 @@ free port, lets go of it and takes it again, and with three parts of the suite
 running side by side something else was quicker. Alone it passed three times out
 of three. The gap is in the test and was there before.
 
+### D154. The pins catch up, and the certificate can be disposed ✅ — TOTP.NET is the seventh submodule
+
+[Vanaheimr/Hermod#463](https://github.com/Vanaheimr/Hermod/issues/463), filed
+with D148, is closed by Hermod `56a1cddd`: a TLS context has a certificate of
+its own, another reference to the same handle, and no longer the caller's.
+
+So the exception from D141 is gone. `AForeignPeerFederationTests` disposes
+`_ourCert` in the teardown like `_ca`, and the `#pragma` for NUnit1032 with its
+two comments went with it.
+
+| library | from | to |
+|---|---|---|
+| Hermod | `92e3643d` | `d1afb772` |
+| Styx | `60fc2215` | `912fe0bb` |
+| MetrologicalCBOR.NET | `82cc7c1` | `02d0f14` |
+| TOTP.NET | — | `39e9f25` |
+| XMPPConsole | `f8582ae` | `48d3673` |
+| XMPPWebApp | `3f85e94` | `9edb622` |
+
+Ratatoskr stays at `e54f8b8`, which is its tip.
+
+**TOTP.NET** is here because Hermod is: since `8f6fab38` Hermod.csproj references
+it as a sibling and does not build without it. The nightly's lane at master had
+cloned it by hand since 28 Dec. It is a submodule now, the lane moves it
+along with the others, and those lines are gone.
+
+#### Is it the fix that holds it up?
+
+WSL, the ten federation rounds, both with `_ourCert` disposed. The second row
+has the one line of the fix taken back in Hermod:
+
+| Hermod | result |
+|---|---|
+| `d1afb772` | 10 of 10, five times |
+| `d1afb772` without the copy | 6 of 10, twice — the four of D148 |
+
+Without the copy there was a run before those two with a fifth red one,
+`APingOverABidirectionalStream`, which ran into its time limit while another
+suite kept the machine busy. It did not come again, and never with the fix.
+
+#### Measured
+
+| | Debian 13 (WSL) | Windows |
+|---|---|---|
+| this suite, Prosody 13.0.1 `u3` and ejabberd 24.12 | 142 of 142 | 136 passed, 6 skipped |
+| Ratatoskr | 1483 passed, 1 skipped | 1481 passed, 3 skipped |
+| XMPPConsole | — | 83 passed |
+| XMPPWebApp | — | 281 passed, 5 skipped |
+| TOTP.NET | — | 202 passed, 1 skipped |
+
+The solution builds on Windows without a warning.
+
+XMPPConsole's own CI is red at `48d3673`, on Windows only:
+`ASecondConsole_LeavesTheKeysAlone` passes and then cannot delete its folder,
+because Windows still holds the lock file in it. That is the test tidying up and
+not the console, and here it was green.
+
 ## Later
 ### Test suite
 - ~~**The far-side tests decide by platform, not by reachability.**~~ The ones

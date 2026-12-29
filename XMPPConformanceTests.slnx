@@ -8,6 +8,8 @@
     <Project Path="libs/Styx/StyxTests/StyxTests.csproj" />
     <Project Path="libs/MetrologicalCBOR.NET/MetrologicalCBOR/MetrologicalCBOR.csproj" />
     <Project Path="libs/MetrologicalCBOR.NET/MetrologicalCBORTests/MetrologicalCBORTests.csproj" />
+    <Project Path="libs/TOTP.NET/TOTP/TOTP.csproj" />
+    <Project Path="libs/TOTP.NET/TOTPTests/TOTPTests.csproj" />
   </Folder>
   <!--
     Not under Dependencies: nothing here builds against the console, it builds

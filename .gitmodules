@@ -51,6 +51,12 @@
 	path = libs/Hermod
 	url = https://github.com/Vanaheimr/Hermod.git
 	branch = master
+# Hermod.csproj has referenced this one as a sibling, ..\..\TOTP.NET, since
+# 28 Dec 2026, and does not build without it.
+[submodule "libs/TOTP.NET"]
+	path = libs/TOTP.NET
+	url = https://github.com/Vanaheimr/TOTP.NET.git
+	branch = master
 [submodule "libs/Ratatoskr"]
 	path = libs/Ratatoskr
 	url = https://github.com/Vanaheimr/Ratatoskr.git
@@ -59,15 +65,14 @@
 # in the solution rather than only in the checkout, and here it is built against
 # the Ratatoskr named above rather than against the one it pins itself.
 #
-# It carries its own Hermod, Styx, MetrologicalCBOR.NET and Ratatoskr as
-# submodules - a different
-# Ratatoskr from the one named above - so that a plain clone of it builds. That
-# is why nothing in this repository may check out submodules recursively: two
-# revisions of the library under test in one tree, and two Ratatoskr.csproj in
-# one solution building the same assembly. A non-recursive init leaves
-# libs/XMPPConsole/libs/ empty, and XMPPConsole.csproj conditions on exactly
-# that: it takes ..\..\Ratatoskr when its own libs/ is not there, which inside
-# this libs/ is the pin above.
+# It carries its own copies of all the libraries above as submodules - a
+# different Ratatoskr from the one named here - so that a plain clone of it
+# builds. That is why nothing in this repository may check out submodules
+# recursively: two revisions of the library under test in one tree, and two
+# Ratatoskr.csproj in one solution building the same assembly. A non-recursive
+# init leaves libs/XMPPConsole/libs/ empty, and XMPPConsole.csproj conditions on
+# exactly that: it takes ..\..\Ratatoskr when its own libs/ is not there, which
+# inside this libs/ is the pin above.
 [submodule "libs/XMPPConsole"]
 	path = libs/XMPPConsole
 	url = https://github.com/Vanaheimr/XMPPConsole.git
@@ -76,8 +81,9 @@
 # front of the XMPP client, with a TypeScript frontend that webpack builds and
 # the project embeds as manifest resources.
 #
-# Like XMPPConsole it carries its own four libraries under libs/, so that a plain clone of it builds - and for the same reason nothing here may
-# init submodules recursively.
+# Like XMPPConsole it carries its own libraries under libs/, so that a plain
+# clone of it builds - and for the same reason nothing here may init submodules
+# recursively.
 #
 # It is in XMPPConformanceTests.slnx (a6f27cd), on the same footing as the
 # console: since XMPPWebApp 23b2564, XMPPWebApp.csproj carries the conditional
