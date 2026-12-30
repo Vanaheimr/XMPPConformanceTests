@@ -11659,6 +11659,53 @@ keeps taking and releasing them.
 Debian is WSL, and Ratatoskr on Windows is its own CI, against Hermod's master.
 The solution builds on Windows without a warning.
 
+### D156. `WebSocketServerLinks` keeps the port it was given ✅ — and the pins catch up
+
+D155 left one place that looked for a free port, let go of it and took it again,
+and this one was the library: anything could take the port in between, and the
+server then failed to start. Since Ratatoskr `883ebd6` port 0 goes to the
+listener, and `Port` is read off afterwards. `TcpServerLinks` has always done it
+that way.
+
+#### Would they notice?
+
+Asked as in D155, in a network namespace with 401 ports, where a program keeps
+taking and releasing them. The WebSocket federation tests, on Debian 13:
+
+| ports held by others | before | with the change |
+|---|---|---|
+| 60 | 5 of 88 red | none of 88 |
+| 250 | 23 of 55 red | 3 of 55 red |
+
+The three that are left are not the same fault. Hermod needs a number that is
+free on IPv6 and IPv4 alike and gives up after 16 tries, and with that many
+ports taken 16 are not always enough. One of the three hit `XMPPServer`, which
+never looked for its port beforehand. It takes a machine that has nearly run out
+of ports, and it is left as it is.
+
+#### The pins
+
+| library | from | to |
+|---|---|---|
+| Hermod | `909a4271` | `5750723f` |
+| Styx | `a47587d9` | `677bee7a` |
+| MetrologicalCBOR.NET | `9ba4418` | `90f892f` |
+| TOTP.NET | `e22aef5` | unchanged |
+| Ratatoskr | `a3dd00c` | `9645971` |
+| XMPPConsole | `8b7c90f` | `4099974` |
+| XMPPWebApp | `d9683a8` | `d554448` |
+
+#### Measured
+
+| | Debian 13 | Windows |
+|---|---|---|
+| this suite, Prosody 13.0.1 `u3` and ejabberd 24.12 | 144 of 144 | 138 passed, 6 skipped |
+| Ratatoskr | 1486 passed, 1 skipped | its own CI |
+| XMPPConsole | — | 150 passed |
+| XMPPWebApp | — | 288 passed, 5 skipped |
+
+Debian is WSL. The solution builds on Windows without a warning.
+
 ## Later
 ### Test suite
 - ~~**The far-side tests decide by platform, not by reachability.**~~ The ones
