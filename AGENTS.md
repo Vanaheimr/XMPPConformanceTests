@@ -15,6 +15,7 @@ Use English for code, comments, documentation and commit messages.
 | Checks against the Python references | `XMPPConformanceTests/XEPs/*OracleTests.cs`, scripts in `XEPs/Oracle/` |
 | Categories, probes, access to WSL | `XMPPConformanceTests/Infrastructure/` |
 | Setup of the two servers | `tools/prosody/setup.sh`, `tools/ejabberd/setup.sh` |
+| The issue a red nightly opens | `tools/nightly/report.sh` |
 | The protocol itself, with its own tests | `libs/Ratatoskr/`, a repository of its own |
 | What is supported, and the known limits | [README.md](README.md) |
 | Every decision so far, and why (D1, D2, …) | [WORKPLAN.md](WORKPLAN.md), very long: search it, do not read it whole |

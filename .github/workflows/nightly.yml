@@ -626,3 +626,35 @@ jobs:
           path: |
             artifacts/*.trx
             artifacts/peer-logs/**
+
+  # ---------------------------------------------------------------------------
+  # Says it out loud when one of the first two lanes is red (D157).
+  # ---------------------------------------------------------------------------
+  report:
+    # It runs every night and not only after a red one. On a green night it
+    # reads the results, finds nothing to report and ends - so the wiring is
+    # used daily, instead of for the first time on the day it is needed.
+    #
+    # The upstream lane is waited for and named in the report, but it never
+    # causes one: it is informational, for the reasons given above it.
+    #
+    # Only on master. A run started by hand on another branch has somebody
+    # looking at it already.
+    name: report a red run
+    needs: [interop, against-ratatoskr-master, upstream-far-sides]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Open or continue the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LANES: ${{ toJSON(needs) }}
+          INFORMATIONAL: upstream-far-sides
+        run: bash tools/nightly/report.sh

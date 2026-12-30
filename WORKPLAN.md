@@ -11706,6 +11706,46 @@ of ports, and it is left as it is.
 
 Debian is WSL. The solution builds on Windows without a warning.
 
+### D157. A red nightly says so ✅
+
+Every scheduled nightly from 3 to 27 December 2026 was red, twenty-five of
+them, and nobody was told: a badge had changed its colour. The nightly now has a
+fourth job. When the pinned lane or the one at master is anything but green, it
+opens an issue with the lanes, the step each of them stopped in and the failed
+tests or compiler errors. While that issue is open, further red runs are added
+to it as comments.
+
+Three things were decided on the way:
+
+- **The upstream lane never causes an issue.** It is informational (D138) and
+  goes red when somebody else changes something. It is named in the report when
+  another lane caused one.
+- **The job runs on green nights too** and then reports nothing. A step that
+  runs only on red is tried out for the first time on the day it is needed.
+- **It never closes an issue.** One green night does not say that the reason is
+  found. Whoever closes it has looked, and the next red run opens a new one.
+
+What decides are the results the workflow hands over. The steps and tests are
+looked up beside them, and if GitHub does not give them out, the report goes out
+without. If the look-up of the open issue fails, the job fails: going on would
+open a second issue beside the first.
+
+#### Would it report?
+
+`tools/nightly/report.sh` was run by hand, with everything that writes to GitHub
+replaced by a print-out:
+
+| situation | result |
+|---|---|
+| all lanes green | nothing |
+| only the upstream lane red | nothing |
+| the red run of 27 December, no issue open | a new issue, with the `NU1605` that broke the build |
+| red, an issue open, GitHub gives no details | a comment on that issue, naming the lane |
+| red, and the issues cannot be listed | the job fails, nothing is written |
+
+Not tried is the writing itself with the token of the workflow. That needs a
+night that is really red.
+
 ## Later
 ### Test suite
 - ~~**The far-side tests decide by platform, not by reachability.**~~ The ones

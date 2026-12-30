@@ -18,7 +18,9 @@ Ratatoskr's current master to catch what the pins hide. A third lane, added in
 D138 and **informational**, repeats it once more against what Prosody and
 ProcessOne publish rather than what Debian ships: everything recorded here about
 how the two peers differ is a statement about 13.0.1 and 24.12, and without that
-lane nothing would ever go red when a peer changed its mind.
+lane nothing would ever go red when a peer changed its mind. When one of the
+first two lanes is red, the nightly opens an issue here, or adds to the one that
+is still open (D157).
 
 **Both lanes owe zero skips, and that is the point of the split.** Unfiltered
 this suite is green at "2 passed, 142 skipped" on a bare runner and green at "144
