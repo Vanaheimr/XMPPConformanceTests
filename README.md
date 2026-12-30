@@ -13,7 +13,7 @@ names this assembly from inside Ratatoskr, so the two repositories can only be
 moved together (D99). **Nightly** is where the conformance verdict lives: it
 installs Prosody 13, ejabberd 24.12, python-omemo and slixmpp into the container and
 runs everything against them — federation, stream management, OMEMO and
-XEP-0454 — **142 of 142, nothing skipped**, and then repeats the lane against
+XEP-0454 — **144 of 144, nothing skipped**, and then repeats the lane against
 Ratatoskr's current master to catch what the pins hide. A third lane, added in
 D138 and **informational**, repeats it once more against what Prosody and
 ProcessOne publish rather than what Debian ships: everything recorded here about
@@ -21,13 +21,13 @@ how the two peers differ is a statement about 13.0.1 and 24.12, and without that
 lane nothing would ever go red when a peer changed its mind.
 
 **Both lanes owe zero skips, and that is the point of the split.** Unfiltered
-this suite is green at "2 passed, 140 skipped" on a bare runner and green at "142
+this suite is green at "2 passed, 142 skipped" on a bare runner and green at "144
 passed" in the container — the same colour for the run that measured everything
 and the run that measured nothing. Selected by category, each lane has a number
 it must hit, and any skip at all is a finding (D101).
 
 The larger of the two numbers moves as the suite grows — 29, 33, 35, 38, 39,
-40, 45, 52, 59, 65, 71, 89, 93, 99, 103, 107, 113, 117, 121, 127, 131, 133, 137, 139, 141, 142 so far, and `nightly.yml` carries the history beside the figure together with
+40, 45, 52, 59, 65, 71, 89, 93, 99, 103, 107, 113, 117, 121, 127, 131, 133, 137, 139, 141, 142, 144 so far, and `nightly.yml` carries the history beside the figure together with
 the revision it was last measured at. The 2 does not, and that is the point of
 the split rather than an accident: everything needing a far side is on the other
 side of the filter, so the gate growing would be news.
@@ -426,7 +426,7 @@ The suite is driven in two lanes, and **each owes zero skips**:
 # The gate: everything that needs no far side. 2 of 2, on Windows and on Linux
 dotnet test XMPPConformanceTests/XMPPConformanceTests.csproj --filter "TestCategory!=WSL"
 
-# The verdict: with Prosody, ejabberd and the oracles up. 142 of 142
+# The verdict: with Prosody, ejabberd and the oracles up. 144 of 144
 dotnet test XMPPConformanceTests/XMPPConformanceTests.csproj
 ```
 
@@ -1031,9 +1031,10 @@ distribution, session store and the wiring.
   message, let alone read it — the sender sees a lock and the room sees
   silence. Found by running it, not by a test: every round configures the room
   before anybody talks, so none of them stood in the case an ordinary room
-  starts in. One occupant whose real address is unknown stops the whole
-  message, which is the opposite of the rule for one unreachable *device*: a
-  device is invisible and a person standing in the room is not. **What keeps a
+  starts in. A room that stops naming people while one is in it is refused as
+  well, checked against both services since D155. One occupant whose real
+  address is unknown stops the whole message, which is the opposite of the rule
+  for one unreachable *device*: a device is invisible and a person standing in the room is not. **What keeps a
   lying room service out is XEP-0420**, not the addressing: the sender writes
   their own address inside the encryption, so a service that puts its own
   account behind a nickname produces a message that does not decrypt rather than

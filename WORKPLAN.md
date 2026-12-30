@@ -11597,6 +11597,68 @@ them as before. Twenty runs did not bring the fault back, so the lock file was
 held on purpose: the same `IOException` without the change, green with it. Its
 CI is green again on both platforms.
 
+### D155. A room that stops naming people is no longer encrypted in ✅ — and the DNS tests keep their ports
+
+A room can stop showing real addresses while people are in it. Ratatoskr looked
+for that notice under status 322 instead of 173 and missed it. Whoever was in
+the room went on seeing a lock, and a moderator, who still sees every address,
+went on encrypting to people who could no longer say who wrote it. Repaired in
+Ratatoskr `45c7794`.
+
+Its own test there takes the number from the same hand as the code. Round 29 in
+`AForeignPeerRoomTests` asks the services: Alice makes the room non-anonymous,
+both can encrypt, she takes the setting back, and her next encrypted line has to
+be refused although she still sees who Bob is. Whoever joins afterwards sees no
+address. Prosody 13.0.1 and ejabberd 24.12 both send 173.
+
+#### The DNS tests
+
+`TwoServersFindEachOtherThroughDnsAlone` failed once in D153, because it looked
+for a free port, let go of it and took it again. `DnsS2SAddressResolverTests`
+did the same. Since Ratatoskr `a3dd00c` the servers take a free port themselves,
+and the zone is filled with the ports they got.
+
+`WebSocketServerLinks` still looks for its free port the old way. That is the
+library and not a test. Nothing has failed over it so far that is written down
+here, and it is left as it is.
+
+#### Would they notice?
+
+Both taken back together, on Debian 13:
+
+| taken back | result |
+|---|---|
+| Ratatoskr reads 322 instead of 173 | round 29 red against both servers, the other 60 room tests green |
+| the ports looked for beforehand | 9 of 55 runs red with "Address already in use", none of 55 with the change |
+
+The second was asked in a network namespace with 401 ports, where a program
+keeps taking and releasing them.
+
+#### The pins
+
+| library | from | to |
+|---|---|---|
+| Hermod | `d1afb772` | `909a4271` |
+| Styx | `912fe0bb` | `a47587d9` |
+| MetrologicalCBOR.NET | `02d0f14` | `9ba4418` |
+| TOTP.NET | `39e9f25` | `e22aef5` |
+| Ratatoskr | `e54f8b8` | `a3dd00c` |
+| XMPPConsole | `8796e82` | `8b7c90f` |
+| XMPPWebApp | `9edb622` | `d9683a8` |
+
+#### Measured
+
+| | Debian 13 | Windows |
+|---|---|---|
+| this suite, Prosody 13.0.1 `u3` and ejabberd 24.12 | 144 of 144 | 138 passed, 6 skipped |
+| Ratatoskr | 1486 passed, 1 skipped | 1484 passed, 3 skipped |
+| XMPPConsole | — | 134 passed |
+| XMPPWebApp | — | 281 passed, 5 skipped |
+| TOTP.NET | — | 207 passed, 1 skipped |
+
+Debian is WSL, and Ratatoskr on Windows is its own CI, against Hermod's master.
+The solution builds on Windows without a warning.
+
 ## Later
 ### Test suite
 - ~~**The far-side tests decide by platform, not by reachability.**~~ The ones

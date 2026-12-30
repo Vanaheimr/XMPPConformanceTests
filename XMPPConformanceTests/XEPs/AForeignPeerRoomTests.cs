@@ -2217,6 +2217,100 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
 
         #endregion
 
+        #region 29. A room that stops naming people is no longer encrypted in
+
+        /// <summary>
+        /// XEP-0045, section 10.2.1, in the direction round 8 does not take: a
+        /// room that named everybody goes back to naming nobody.
+        /// </summary>
+        /// <remarks>
+        /// <b>Asked of Alice, because she is the one nothing else would stop.</b>
+        /// She is a moderator and goes on seeing every address, so her list of
+        /// recipients stays complete, and all that tells her the room has
+        /// changed is status 173. Whoever comes in afterwards sees nicknames
+        /// only, cannot say who wrote an encrypted line, and reads nothing.
+        ///
+        /// Ratatoskr looked for this notice under 322 until <c>45c7794</c>,
+        /// which is a removal and says nothing about addresses. Its own tests
+        /// agreed with it: the number there comes from the same hand. Which
+        /// number a service sends is the service's to say.
+        ///
+        /// The third part shows that the setting took, and not only its
+        /// announcement: whoever joins now is told no address.
+        /// </remarks>
+        [Test]
+        public async Task ARoomThatStopsNamingPeopleIsNoLongerEncryptedIn()
+        {
+
+            var (alice, room) = await OpenARoomAsync();
+
+            Assert.That(await alice.MakeRoomNonAnonymousAsync(room), Is.True,
+                        $"{PeerName} would not make the room non-anonymous.");
+
+            Assert.That(await alice.EnableOmemoAsync(), Is.True,
+                        $"Alice could not switch OMEMO on against {PeerName}.");
+
+            var bob = await ConnectAsync(User2);
+
+            Assert.That((await bob.JoinRoomAsync(room, User2)).Joined, Is.True);
+
+            // Without this the rest would pass in a room that never carried
+            // anything encrypted to begin with.
+            await WaitFor(() => alice.CannotEncryptInRoom(room) is null &&
+                                bob.  CannotEncryptInRoom(room) is null,
+                          "a room both of them can encrypt in");
+
+            Assert.That(await alice.ConfigureRoomAsync(room, new Dictionary<String, String> {
+                            { MultiUserChat.WhoIsField, MultiUserChat.WhoIsModerators }
+                        }),
+                        Is.True,
+                        $"{PeerName} would not take the setting back.");
+
+            await WaitFor(() => !alice.Room(room)!.IsNonAnonymous &&
+                                !bob.  Room(room)!.IsNonAnonymous,
+                          "status 173, saying the room is semi-anonymous again");
+
+            var sent = await alice.SendEncryptedRoomMessageAsync(room, "Who is going to read this?");
+
+            Assert.Multiple(() =>
+            {
+
+                Assert.That(alice.Room(room)!.Occupants[User2].RealJid, Is.Not.Null,
+                            "Alice no longer sees who Bob is. Then a missing address is what " +
+                            "stops her, and this round says nothing about status 173.");
+
+                Assert.That(sent.Sent, Is.False,
+                            "An encrypted line went into a room that no longer says who wrote it.");
+
+                Assert.That(sent.Refusal, Does.Contain("semi-anonymous"));
+
+                Assert.That(bob.CannotEncryptInRoom(room), Does.Contain("semi-anonymous"));
+
+            });
+
+            // A second connection for the reason round 8 gives.
+            var late = await ConnectAsync(User2);
+
+            Assert.That((await late.JoinRoomAsync(room, "late")).Joined, Is.True);
+
+            await WaitFor(() => late.Room(room)!.Occupants.ContainsKey(User),
+                          "Alice, seen by somebody joining afterwards");
+
+            Assert.Multiple(() =>
+            {
+
+                Assert.That(late.Room(room)!.Occupants[User].RealJid, Is.Null,
+                            $"{PeerName} announced the change and goes on telling everybody who " +
+                            "is who.");
+
+                Assert.That(late.CannotEncryptInRoom(room), Does.Contain("semi-anonymous"));
+
+            });
+
+        }
+
+        #endregion
+
     }
 
 }

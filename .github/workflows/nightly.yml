@@ -150,14 +150,14 @@ jobs:
       # keeping the reference implementation out of CI.
       #
       # Unfiltered rather than `TestCategory=WSL`, which is the counterpart of
-      # the gate's `TestCategory!=WSL` and would run 140 of these 142. The two
+      # the gate's `TestCategory!=WSL` and would run 142 of these 144. The two
       # left over are ThePatienceCoversWhatTheClientMayTake, which needs no far
       # side and costs nothing to run again here — and running the whole suite
       # in one step keeps the expected numbers below a single pair rather than
       # two that have to be added up.
       #
-      # Expect 142 tests, 142 passed, 0 skipped, with every far side up: the
-      # affix check, the five reply checks, twice thirty room and archive
+      # Expect 144 tests, 144 passed, 0 skipped, with every far side up: the
+      # affix check, the five reply checks, twice thirty-one room and archive
       # checks, twice eleven upload checks, six against the XEP-0454 oracle,
       # twice four avatar checks and twice one OMEMO check across an absence.
       #
@@ -363,6 +363,10 @@ jobs:
       #
       # And 142 with the conversation that goes on after both sides opened a
       # session in the same moment (D153).
+      #
+      # And 144 with a room that stops naming its occupants (D155), once
+      # against each service: status 173 is all that tells a moderator, who
+      # goes on seeing every address, that nothing can be encrypted there.
       #
       # A skip here is a finding: it means a peer did not come up or an oracle
       # did not import, and the reason will be in the TRX.
