@@ -11908,6 +11908,73 @@ newer commits, whose CI was still running.
 
 Debian is WSL. The solution builds on Windows without a warning.
 
+### D161. Somebody who only reads answers all the same ✅ — the empty message of OMEMO
+
+D152 had noted that Ratatoskr does not answer a key exchange by itself. Reading
+section 6 of XEP-0384 again for it turned up a second place, and that one is a
+MUST: the first message with a counter of 53 or more under one ratchet key is
+answered with a **heartbeat**. Both are the same thing on the wire, a message
+that carries nothing but the ratchet, and Ratatoskr wrote neither.
+
+| who only reads | before | now |
+|---|---|---|
+| a key exchange came in | the other side repeats it with every message, for good | answered once per session |
+| 53 messages came in under one key | everything goes on hanging on that key | one heartbeat, and the counter begins again |
+
+#### What was decided
+
+- **It is never a key exchange itself**, because it is written in the session that
+  has just been read. Two clients answering each other cannot go on for ever.
+- **Once per session and once per ratchet key**, not once per message. Whoever
+  wrote ten messages to somebody away is told once. python-omemo answers every
+  repeated exchange.
+- **Only after the envelope has been checked.** Whoever passes somebody else's
+  message on as their own is not told that anybody was there to refuse it.
+- **A device nobody has decided about gets one** (section 8), one that was
+  expressly refused does not.
+- No receipt, no marker, no chat state. With a `<store/>` hint, as D160 has shown
+  it to be needed.
+
+#### Asked of others
+
+Three rounds against python-omemo's own `SessionManager`: it takes our empty
+message for an answer, our heartbeat begins its counter again, and its heartbeat
+ours. The round about somebody away (D151) goes on now on Prosody and ejabberd:
+Bob comes back and reads, says nothing, and Alice's third message goes without the
+key exchange.
+
+#### Would they notice?
+
+Twelve faults on Debian, one at a time. **One got through at first**: the session
+was not stored after the empty message was written, so the next message used the
+same key again. Every test let Alice write before Bob did, and that begins a new
+chain and hides it. Now Bob writes right behind his empty message, in the tests of
+Ratatoskr and against python-omemo, and all twelve are caught.
+
+A test of Ratatoskr was wrong and is repaired: `TheOwnOtherDevice_ReadsAlong` took
+the first encrypted message it came across, and that is Bob's answer now.
+
+#### Open
+
+A message for which there is no session is reported and not repaired. Section 6
+recommends to begin one and to say so with an empty message.
+
+#### Measured
+
+Ratatoskr moves from `ee8e0ee`, past `2e7eb4e` (several devices of one person on
+Prosody), to the revision pinned with this entry. The other pins as in D160.
+
+| | Debian 13 | Windows |
+|---|---|---|
+| this suite, Prosody 13.0.1 `u3` and ejabberd 24.12 | 153 of 153 | 147 passed, 6 skipped |
+| Ratatoskr | 1526 passed, 1 skipped | 1524 passed, 3 skipped |
+| XMPPConsole | — | 157 passed |
+| XMPPWebApp | — | 288 passed, 5 skipped |
+
+Debian is WSL. The solution builds on Windows without a warning. The nightly
+[53049403143](https://github.com/Vanaheimr/XMPPConformanceTests/actions/runs/53049403143)
+had D160 before that: 150 of 150 in all three lanes.
+
 ## Later
 ### Test suite
 - ~~**The far-side tests decide by platform, not by reachability.**~~ The ones

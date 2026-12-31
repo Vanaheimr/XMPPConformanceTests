@@ -150,13 +150,13 @@ jobs:
       # keeping the reference implementation out of CI.
       #
       # Unfiltered rather than `TestCategory=WSL`, which is the counterpart of
-      # the gate's `TestCategory!=WSL` and would run 148 of these 150. The two
+      # the gate's `TestCategory!=WSL` and would run 151 of these 153. The two
       # left over are ThePatienceCoversWhatTheClientMayTake, which needs no far
       # side and costs nothing to run again here — and running the whole suite
       # in one step keeps the expected numbers below a single pair rather than
       # two that have to be added up.
       #
-      # Expect 150 tests, 150 passed, 0 skipped, with every far side up: the
+      # Expect 153 tests, 153 passed, 0 skipped, with every far side up: the
       # affix check, the five reply checks, twice thirty-two room and archive
       # checks, twice thirteen upload checks, six against the XEP-0454 oracle,
       # twice four avatar checks and twice one OMEMO check across an absence.
@@ -372,6 +372,10 @@ jobs:
       # rounds against each service: to a person, into a room, and to somebody
       # without OMEMO, who is told nothing. What is looked at is what the server
       # had in hand and what it kept.
+      #
+      # And 153 with the empty message of somebody who only reads (D161), three
+      # against python-omemo: it takes ours for an answer to its key exchange,
+      # and a heartbeat begins the counter again in either direction.
       #
       # A skip here is a finding: it means a peer did not come up or an oracle
       # did not import, and the reason will be in the TRX.

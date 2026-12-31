@@ -1427,9 +1427,10 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
         /// what ends the repetition.
         /// </summary>
         /// <remarks>
-        /// The empty answer is the part no test of ours could have asked for:
-        /// this client sends none. It carries neither a payload nor a key
-        /// exchange, and it used to be read as a key exchange all the same.
+        /// The empty answer is the part no test of ours asked for: at the time
+        /// this client sent none (it does since D161). It carries neither a
+        /// payload nor a key exchange, and it used to be read as a key exchange
+        /// all the same.
         /// </remarks>
         [Test]
         public async Task TheReferenceReadsUsWithoutOurFirstMessageAndItsAnswerEndsTheRepetition()
@@ -1463,6 +1464,145 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
                         "The reference has answered, and we go on as though it had not.");
 
             Assert.That(them.Go(Handed(third)).Read[0], Does.Contain("three"));
+
+        }
+
+        #endregion
+
+        #region TheReferenceTakesOurEmptyMessageForAnAnswer()
+
+        /// <summary>
+        /// The other way round: we read, write nothing, and the reference stops
+        /// repeating its key exchange all the same.
+        /// </summary>
+        /// <remarks>
+        /// XEP-0384, section 6. What an empty message looks like in detail - 32
+        /// zero bytes where a key would be, no payload at all - two clients of
+        /// this house would agree on however wrong it was.
+        /// </remarks>
+        [Test]
+        public async Task TheReferenceTakesOurEmptyMessageForAnAnswer()
+        {
+
+            using var them = new ReferenceClient();
+
+            var opening = them.Go(Written("one"), Written("two"));
+
+            Assert.That(await them.WeRead(opening.Sent[0]), Is.EqualTo("one"));
+            Assert.That(await them.WeRead(opening.Sent[1]), Is.EqualTo("two"));
+
+            Assert.That(them.WeSentUnasked, Has.Count.EqualTo(1), "One session, one answer.");
+
+            var answer = them.WeSentUnasked[0];
+
+            Assert.That(answer.Payload,       Is.Null);
+            Assert.That(answer.IsKeyExchange, Is.False);
+
+            // And a line of ours right behind it, in the same chain.
+            var line       = await them.WeWrite("and a line");
+
+            var afterwards = them.Go(Handed(answer), Handed(line), Written("three"));
+
+            Assert.That(afterwards.Read[0], Is.Null, "There is nothing in it to show.");
+            Assert.That(afterwards.Read[1], Does.Contain("and a line"));
+
+            Assert.That(afterwards.Sent, Has.Count.EqualTo(1), "The reference answers our answer.");
+
+            Assert.That(afterwards.Sent[0].IsKeyExchange, Is.False,
+                        "The reference has not taken our empty message for an answer.");
+
+            Assert.That(await them.WeRead(afterwards.Sent[0]), Is.EqualTo("three"));
+
+        }
+
+        #endregion
+
+        #region OurHeartbeatWindsTheReferenceOn()
+
+        /// <summary>
+        /// The reference writes, and we only read. At a counter of 53 we send a
+        /// heartbeat, and its counter begins again.
+        /// </summary>
+        /// <remarks>
+        /// XEP-0384, section 6, and a MUST. Without it everything somebody writes
+        /// to a listener hangs on one ratchet key for good: whoever gets hold of
+        /// one chain key reads along until the listener says something.
+        /// </remarks>
+        [Test]
+        public async Task OurHeartbeatWindsTheReferenceOn()
+        {
+
+            using var them = new ReferenceClient();
+
+            Assert.That(await them.WeRead(them.Go(Written("hello")).Sent.Single()), Is.EqualTo("hello"));
+
+            // The answer to the key exchange, and with it a new chain.
+            them.Go(Handed(them.WeSentUnasked.Single()));
+
+            var lines = them.Go([.. Enumerable.Range(0, 54).Select(i => Written($"{i}"))]).Sent;
+
+            Assert.That(lines.Select(line => line.Counter), Is.EqualTo(Enumerable.Range(0, 54)),
+                        "The reference does not count the way this round assumes.");
+
+            for (var i = 0; i < 53; i++)
+                Assert.That(await them.WeRead(lines[i]), Is.EqualTo($"{i}"));
+
+            Assert.That(them.WeSentUnasked, Has.Count.EqualTo(1), "A heartbeat before it is due.");
+
+            Assert.That(await them.WeRead(lines[53]), Is.EqualTo("53"));
+
+            Assert.That(them.WeSentUnasked, Has.Count.EqualTo(2), "The counter has reached 53, and we said nothing.");
+
+            var afterwards = them.Go(Handed(them.WeSentUnasked[1]), Written("on we go"));
+
+            Assert.That(afterwards.Read[0],           Is.Null);
+            Assert.That(afterwards.Sent.Single().Counter, Is.Zero,
+                        "The heartbeat has not given the reference a new chain.");
+
+            Assert.That(await them.WeRead(afterwards.Sent.Single()), Is.EqualTo("on we go"));
+
+        }
+
+        #endregion
+
+        #region TheHeartbeatOfTheReferenceWindsUsOn()
+
+        /// <summary>
+        /// And the reverse: we write, the reference only reads, and its heartbeat
+        /// begins our counter again.
+        /// </summary>
+        [Test]
+        public async Task TheHeartbeatOfTheReferenceWindsUsOn()
+        {
+
+            using var them = new ReferenceClient();
+
+            foreach (var empty in them.Go(Handed(await them.WeWrite("hello"))).Sent)
+                Assert.That(await them.WeRead(empty), Is.Null);
+
+            var lines = new List<OnTheWire>();
+
+            for (var i = 0; i < 54; i++)
+                lines.Add(await them.WeWrite($"{i}"));
+
+            Assert.That(lines.Select(line => line.Counter), Is.EqualTo(Enumerable.Range(0, 54)));
+
+            var theirs = them.Go([.. lines.Select(Handed)]);
+
+            Assert.That(theirs.Read[53], Does.Contain("53"));
+
+            Assert.That(theirs.Sent, Has.Count.EqualTo(1),
+                        "One heartbeat at a counter of 53 was expected of the reference.");
+
+            Assert.That(await them.WeRead(theirs.Sent[0]), Is.Null, "There is nothing in it to show.");
+
+            Assert.That(them.WeSentUnasked, Is.Empty, "We answer a heartbeat.");
+
+            var next = await them.WeWrite("on we go");
+
+            Assert.That(next.Counter, Is.Zero, "Its heartbeat has not given us a new chain.");
+
+            Assert.That(them.Go(Handed(next)).Read[0], Does.Contain("on we go"));
 
         }
 
@@ -1537,7 +1677,18 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
         private sealed record OnTheWire(UInt32   SenderDeviceId,
                                         Byte[]   Key,
                                         Boolean  IsKeyExchange,
-                                        Byte[]?  Payload);
+                                        Byte[]?  Payload)
+        {
+
+            /// <summary>
+            /// Where the message stands in its chain.
+            /// </summary>
+            public UInt32 Counter
+                => OmemoWireFormat.Decode(IsKeyExchange
+                                              ? OmemoKeyExchange.Decode(Key).Message
+                                              : Key).Header.MessageNumber;
+
+        }
 
         /// <summary>
         /// Something the reference is to write.
@@ -1580,6 +1731,12 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
             private readonly OmemoBundle     bundle;
             private readonly UInt32          deviceId;
 
+            /// <summary>
+            /// The empty messages we wanted sent, in order. Handing them over is up
+            /// to the round.
+            /// </summary>
+            public List<OnTheWire>           WeSentUnasked    { get; } = [];
+
             public ReferenceClient()
             {
 
@@ -1598,6 +1755,13 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
 
                 bundle      = BundleFrom(theirs);
                 deviceId    = theirs.GetProperty("device_id").GetUInt32();
+
+                ours.OnEmptyMessage += (_, sender, to, message, _) =>
+                {
+                    var key = message.KeyFor(to, deviceId)!;
+                    WeSentUnasked.Add(new OnTheWire(sender.Identity.DeviceId, key.Data, key.IsKeyExchange, message.Payload));
+                    return Task.CompletedTask;
+                };
 
             }
 

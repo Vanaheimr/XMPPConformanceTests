@@ -100,9 +100,12 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
         /// was published by a run that has ended. The keys go through a file for
         /// that reason - two clients sharing an object would be one run.
         ///
-        /// Two messages, because the second can be read only after the first:
-        /// Alice's client carries the key exchange in the first alone. (XEP-0384,
-        /// section 4.3, wants it repeated until somebody answers - see D151.)
+        /// Two messages, because both carry the key exchange (XEP-0384, section
+        /// 4.3), and the second has to be recognised as belonging to the first.
+        ///
+        /// <b>And Bob does not have to say anything for that to end.</b> His client
+        /// answers with an empty message (section 6, D161), and what is asked here
+        /// is whether a server hands on a message in which it can see nothing.
         ///
         /// <b>Bob may not return before the server is done with both.</b> It
         /// needs a moment to put a message aside, and one put aside just after
@@ -140,7 +143,9 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
 
                 var alice     = await ConnectAsync();
 
-                Assert.That(await alice.EnableOmemoAsync(), Is.True,
+                var sessions  = new OmemoMemoryStore();
+
+                Assert.That(await alice.EnableOmemoAsync(sessions), Is.True,
                             $"Alice could not switch OMEMO on against {PeerName}.");
 
                 await WaitUntilGoneAsync(alice, address);
@@ -226,6 +231,36 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
                                 "The spent prekey was not replaced.");
 
                 });
+
+
+                // Bob has read and said nothing, and Alice knows that he can read
+                // her: the key exchange does not go along any more.
+                await WaitFor(() => sessions.LoadSession(bobJid.ToString(), device)?.Origin?.Answered == true,
+                              $"the empty message of Bob's client, by way of {PeerName}");
+
+                var third     = $"third {Guid.NewGuid():N}";
+                var outgoing  = MessagesOf(alice);
+                var atBob     = new ConcurrentQueue<String>();
+
+                bob.OnEncryptedMessage += (t, s, message, omemo, ct) =>
+                {
+                    atBob.Enqueue(message.Body);
+                    return Task.CompletedTask;
+                };
+
+                var sentThird = await alice.SendEncryptedMessageAsync(bobJid, third);
+
+                await WaitFor(() => atBob.Contains(third), "Alice's third message");
+
+                var itsKeys   = XElement.Parse(outgoing.First(m => m.StartsWith(">>> ",        StringComparison.Ordinal) &&
+                                                                   m.Contains(sentThird.MessageId!, StringComparison.Ordinal))[4..]).
+                                    Descendants().
+                                    Where(e => e.Name.LocalName == "key" && e.Attribute("rid")?.Value == device.ToString()).
+                                    ToArray();
+
+                Assert.That(itsKeys,                                 Has.Length.EqualTo(1));
+                Assert.That(itsKeys[0].Attribute("kex")?.Value,      Is.Null,
+                            "Bob's client has answered, and the key exchange goes along all the same.");
 
 
                 // The session stands in both directions.
