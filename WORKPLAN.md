@@ -11746,6 +11746,31 @@ replaced by a print-out:
 Not tried is the writing itself with the token of the workflow. That needs a
 night that is really red.
 
+### D158. The pins catch up ✅
+
+| library | from | to |
+|---|---|---|
+| Hermod | `5750723f` | `2da79c7d` |
+| XMPPConsole | `4099974` | `af9410c` |
+| XMPPWebApp | `d554448` | `e9fb519` |
+
+Styx, MetrologicalCBOR.NET, TOTP.NET and Ratatoskr were at their newest already.
+Hermod brings a cookie jar for HTTP clients, a repair in how HTTP/2 sends octets
+beyond US-ASCII, and an audit of what an SSH session does over SFTP. None of it
+is something this suite or Ratatoskr uses.
+
+#### Measured
+
+| | Debian 13 | Windows |
+|---|---|---|
+| this suite, Prosody 13.0.1 `u3` and ejabberd 24.12 | 144 of 144 | 138 passed, 6 skipped |
+| Ratatoskr | 1486 passed, 1 skipped | not run |
+| XMPPConsole | — | 150 passed |
+| XMPPWebApp | — | 288 passed, 5 skipped |
+
+Debian is WSL. The solution builds on Windows without a warning. Hermod's own CI
+is green at that revision.
+
 ## Later
 ### Test suite
 - ~~**The far-side tests decide by platform, not by reachability.**~~ The ones
