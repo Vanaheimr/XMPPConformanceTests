@@ -801,6 +801,141 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
 
         #endregion
 
+        #region 12. A file only the recipient can read
+
+        /// <summary>
+        /// XEP-0454 under XEP-0384: the address of the file, with the key on it,
+        /// in an encrypted message.
+        /// </summary>
+        /// <remarks>
+        /// <b>What round 10 leaves open.</b> There the service cannot read what it
+        /// stores. But the key travels on the address, the address in a message,
+        /// and the message through the very server the upload service belongs to.
+        /// Sent in the clear, that server has both halves.
+        ///
+        /// So what is checked is not only that Bob can read the file, but what the
+        /// server had in hand: every message that crossed either stream, and what
+        /// it kept. <b>Both archives are asked</b>, because what is kept is read
+        /// later and by others - a key that stood there would open the file for as
+        /// long as it is stored.
+        ///
+        /// That the archived message is really there is asserted first. Without
+        /// it, a server that keeps nothing would pass as one that kept no key.
+        /// </remarks>
+        [Test]
+        public async Task AFileOnlyTheRecipientCanRead()
+        {
+
+            var (alice, _)  = await FindTheServiceAsync();
+            var bob         = await ConnectAsync(User2);
+
+            Assert.That(await alice.EnableOmemoAsync(), Is.True, $"Alice could not switch OMEMO on against {PeerName}.");
+            Assert.That(await bob.  EnableOmemoAsync(), Is.True, $"Bob could not switch OMEMO on against {PeerName}.");
+
+            var atAlice  = MessagesOf(alice);
+            var atBob    = MessagesOf(bob);
+            var heard    = new ConcurrentQueue<XMPPMessage>();
+
+            bob.OnEncryptedMessage += (t, s, m, omemo, ct) => { heard.Enqueue(m); return Task.CompletedTask; };
+
+            var secret = SomeBytes(2048);
+
+            using var stream = new MemoryStream(secret);
+
+            var sent = await alice.SendOmemoFileAsync(bob.BareJid, stream, "passport.png");
+
+            Assert.That(sent.Sent, Is.True,
+                        $"Nothing was sent: {sent.Upload.Refusal}, HTTP {sent.Upload.HttpStatus}, " +
+                        $"no OMEMO there: {sent.Message?.NoOmemoThere}");
+
+            await WaitFor(() => heard.Any(m => m.MessageId == sent.MessageId), $"the encrypted message, through {PeerName}");
+
+            var message = heard.First(m => m.MessageId == sent.MessageId);
+
+            Assert.That(message.FileUrl, Is.EqualTo(sent.Upload.Url),
+                        "What arrived does not say that it is about a file, or names another one.");
+
+            Assert.That(await bob.DownloadEncryptedFileAsync(message.FileUrl!), Is.EqualTo(secret),
+                        "The recipient cannot read the file that was sent to them.");
+
+            foreach (var (whose, client, with, messages) in new[] { (User,  alice, bob.  BareJid, atAlice),
+                                                                    (User2, bob,   alice.BareJid, atBob) })
+            {
+
+                Assert.That(await client.LastFromArchiveAsync(with, 10), Is.Not.Null,
+                            $"{PeerName} refused {whose}'s query to an archive of their own.");
+
+                AssertTheServerCannotOpenIt(messages, sent.MessageId!, message.FileUrl!, whose);
+
+            }
+
+        }
+
+        #endregion
+
+        #region 13. Whoever cannot read the message is not told in the clear
+
+        /// <summary>
+        /// The recipient has never had OMEMO, and the file is not announced.
+        /// </summary>
+        /// <remarks>
+        /// <b>How a server says "there is nothing" is its own choice</b>, and here
+        /// it is the answer to the device list of a stranger: no such node, no
+        /// access, an empty one. Read wrongly, any of them ends in the worst case
+        /// there is - the key in the clear, sent by a client that was asked to
+        /// encrypt.
+        ///
+        /// Carol, because nobody here has ever switched OMEMO on for her, and
+        /// because these accounts remember: a device list once published stays.
+        /// The check that she still has none stands first for that reason.
+        /// </remarks>
+        [Test]
+        public async Task WhoeverCannotReadTheMessageIsNotToldInTheClear()
+        {
+
+            var (alice, _)  = await FindTheServiceAsync();
+            var carol       = await ConnectAsync(User3);
+
+            Assert.That(await alice.EnableOmemoAsync(), Is.True, $"Alice could not switch OMEMO on against {PeerName}.");
+
+            var atAlice = MessagesOf(alice);
+            var atCarol = MessagesOf(carol);
+
+            using var stream = new MemoryStream(SomeBytes(64));
+
+            var sent = await alice.SendOmemoFileAsync(carol.BareJid, stream, "passport.png");
+
+            Assert.That(sent.Upload.Uploaded, Is.True,
+                        $"The upload failed, so the message was never the question: {sent.Upload.Refusal}, " +
+                        $"HTTP {sent.Upload.HttpStatus}");
+
+            Assert.That(sent.Message?.NoOmemoThere, Is.True,
+                        "Either Carol has OMEMO by now and this measures nothing, or the reason was lost.");
+
+            // Something said afterwards has arrived, so anything said before it
+            // has as well (RFC 6120, section 10.1).
+            var last = $"after it {Guid.NewGuid():N}";
+
+            await alice.SendMessageAsync(carol.BareJid, last);
+            await WaitFor(() => atCarol.Any(m => m.Contains(last, StringComparison.Ordinal)), "what was said afterwards");
+
+            Assert.Multiple(() =>
+            {
+
+                Assert.That(sent.Sent, Is.False);
+
+                Assert.That(atAlice.Concat(atCarol), Has.None.Contains("aesgcm"),
+                            "The key went out in the clear.");
+
+                Assert.That(atAlice.Where(m => m.StartsWith(">>>", StringComparison.Ordinal)), Has.Exactly(1).Items,
+                            "Something was sent beside the one line that was meant to be.");
+
+            });
+
+        }
+
+        #endregion
+
     }
 
 }

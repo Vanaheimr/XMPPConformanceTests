@@ -17,6 +17,7 @@
 
 #region Usings
 
+using System.Collections.Concurrent;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Security.Cryptography.X509Certificates;
@@ -279,6 +280,84 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
         #endregion
 
         #region Helper functions
+
+        /// <summary>
+        /// Writes down every <c>&lt;message/&gt;</c> that crosses this client's
+        /// stream from now on, as it stands there.
+        /// </summary>
+        /// <remarks>
+        /// What a client sends is what its server reads, and what it receives is
+        /// what the server had in hand - so this is as close as a round gets to
+        /// looking over a foreign server's shoulder. Messages out of an archive
+        /// are among them: they arrive as messages too.
+        /// </remarks>
+        protected static ConcurrentQueue<String> MessagesOf(XMPPClient client)
+        {
+
+            var messages = new ConcurrentQueue<String>();
+
+            client.OnRawXml += (timestamp, sender, xml, ct) =>
+            {
+                // The first four characters say which way it went.
+                if (xml.Length > 4 && xml[4..].TrimStart().StartsWith("<message", StringComparison.Ordinal))
+                    messages.Enqueue(xml);
+
+                return Task.CompletedTask;
+
+            };
+
+            return messages;
+
+        }
+
+        /// <summary>
+        /// The server kept the encrypted message, and nothing in what it kept or
+        /// carried opens the file the message is about.
+        /// </summary>
+        /// <remarks>
+        /// <b>An archive outlives the round</b>, and hands over what earlier ones
+        /// left in it. The key and the path are this file's alone and may be
+        /// looked for everywhere. The scheme is not, so of what comes out of the
+        /// archive only the one message is asked about it.
+        /// </remarks>
+        /// <param name="messages">What <see cref="MessagesOf"/> wrote down, an archive query included.</param>
+        /// <param name="messageId">The message about the file.</param>
+        /// <param name="fileUrl">The address of the file, key and all.</param>
+        /// <param name="whose">Whose stream this was - for messages only.</param>
+        protected void AssertTheServerCannotOpenIt(ConcurrentQueue<String>  messages,
+                                                   String                   messageId,
+                                                   Uri                      fileUrl,
+                                                   String                   whose)
+        {
+
+            var key = fileUrl.Fragment.TrimStart('#');
+
+            Assert.That(key, Is.Not.Empty, "Without a key on the address this checks nothing.");
+
+            var ofThisRound = messages.Where(m => !m.Contains("urn:xmpp:mam:2", StringComparison.Ordinal) ||
+                                                   m.Contains(messageId,        StringComparison.Ordinal)).
+                                       ToArray();
+
+            Assert.That(ofThisRound.Where(m => m.Contains("urn:xmpp:mam:2", StringComparison.Ordinal)),
+                        Has.Some.Contains("urn:xmpp:omemo:2"),
+                        $"{PeerName} kept no encrypted message for {whose} to find, so there is " +
+                        "nothing to look for a key in.");
+
+            Assert.Multiple(() =>
+            {
+
+                Assert.That(messages, Has.None.Contains(key),
+                            $"The key stands in a message at {whose}, and {PeerName} read it before.");
+
+                Assert.That(ofThisRound, Has.None.Contains("aesgcm"),
+                            $"At {whose} it stands beside the encryption that there is a file.");
+
+                Assert.That(messages, Has.None.Contains(AesGcmUrl.ToHttps(fileUrl).AbsolutePath),
+                            $"At {whose} it stands beside the encryption where the file is.");
+
+            });
+
+        }
 
         protected static async Task WaitFor(Func<Boolean> condition, String what)
         {

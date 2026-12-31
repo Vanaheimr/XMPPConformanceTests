@@ -2311,6 +2311,91 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
 
         #endregion
 
+        #region 30. A file in a room is read by the people in it and by nobody else
+
+        /// <summary>
+        /// XEP-0454 under XEP-0384, through a room service nobody here wrote.
+        /// </summary>
+        /// <remarks>
+        /// <b>In a room it counts twice.</b> What is said there is kept by the
+        /// room and shown to whoever comes in later, so a key that stood in the
+        /// clear would open the file for people who were not there. Hence the
+        /// third part: somebody who was not in the room when the file was sent
+        /// asks its archive, finds the line, and finds no key in it.
+        ///
+        /// It is also the one place where a room service handles an encrypted
+        /// line that carries more than a text. The attachment stands inside the
+        /// envelope, and outside there is nothing that says so.
+        /// </remarks>
+        [Test]
+        public async Task AFileInARoomIsReadByThePeopleInItAndNobodyElse()
+        {
+
+            var (alice, room) = await OpenARoomAsync();
+
+            Assert.That(await alice.MakeRoomNonAnonymousAsync(room), Is.True,
+                        $"{PeerName} would not make the room non-anonymous.");
+
+            Assert.That(await alice.DiscoverUploadServiceAsync(), Is.Not.Null,
+                        $"{PeerName} announces no upload service.");
+
+            var bob = await ConnectAsync(User2);
+
+            Assert.That(await alice.EnableOmemoAsync(), Is.True, $"Alice could not switch OMEMO on against {PeerName}.");
+            Assert.That(await bob.  EnableOmemoAsync(), Is.True, $"Bob could not switch OMEMO on against {PeerName}.");
+
+            Assert.That((await bob.JoinRoomAsync(room, User2)).Joined, Is.True);
+
+            await WaitFor(() => alice.CannotEncryptInRoom(room) is null &&
+                                bob.  CannotEncryptInRoom(room) is null &&
+                                alice.Room(room)!.Occupants.ContainsKey(User2),
+                          "a room both of them can encrypt in");
+
+            var atAlice  = MessagesOf(alice);
+            var atBob    = MessagesOf(bob);
+            var heard    = new ConcurrentQueue<XMPPMessage>();
+
+            bob.OnEncryptedMessage += (t, s, m, omemo, ct) => { heard.Enqueue(m); return Task.CompletedTask; };
+
+            var secret = System.Security.Cryptography.RandomNumberGenerator.GetBytes(2048);
+
+            using var stream = new MemoryStream(secret);
+
+            var sent = await alice.SendOmemoRoomFileAsync(room, stream, "plan.pdf");
+
+            Assert.That(sent.Sent, Is.True,
+                        $"Nothing was sent: {sent.Message?.Refusal ?? sent.Upload.Refusal?.ToString()}, " +
+                        $"HTTP {sent.Upload.HttpStatus}");
+
+            await WaitFor(() => heard.Any(m => m.FileUrl is not null),
+                          $"the encrypted line about a file, through {PeerName}'s room service");
+
+            var message = heard.First(m => m.FileUrl is not null);
+
+            Assert.That(message.FileUrl, Is.EqualTo(sent.Upload.Url),
+                        "The address that arrived is not the one that was sent.");
+
+            Assert.That(await bob.DownloadEncryptedFileAsync(message.FileUrl!), Is.EqualTo(secret),
+                        "Bob is in the room and cannot read the file.");
+
+            // Somebody who comes in afterwards, and reads what the room kept.
+            var carol    = await ConnectAsync(User3);
+            var atCarol  = MessagesOf(carol);
+
+            Assert.That((await carol.JoinRoomAsync(room, User3)).Joined, Is.True);
+
+            Assert.That(await carol.RoomHistoryAsync(room, 20), Is.Not.Null,
+                        $"{PeerName} refused the room's archive.");
+
+            AssertTheServerCannotOpenIt(atCarol, sent.MessageId!, message.FileUrl!, User3);
+
+            Assert.That(atAlice.Concat(atBob), Has.None.Contains(message.FileUrl!.Fragment.TrimStart('#')),
+                        "The key stood in a line the room passed on.");
+
+        }
+
+        #endregion
+
     }
 
 }

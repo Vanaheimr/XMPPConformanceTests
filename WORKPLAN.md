@@ -11839,6 +11839,75 @@ that longer.
 Debian is WSL. The numbers of this suite do not change: no foreign server is
 needed to check any of this, so the tests are in Ratatoskr.
 
+### D160. A file that no server on the way can read ✅ — asked of real servers
+
+Since D121 the upload service cannot read an encrypted file. But the key travels
+on the address, the address in a message, and that message went in the clear
+through the server the upload service belongs to. Ratatoskr `ee8e0ee` puts the
+address into an OMEMO message, to one person and into a room. XMPPConsole uses it
+since `54a670a` and said of itself that it had not been run against a real server.
+
+#### What is asked
+
+Three rounds against each service, and none of them stops at "Bob can read it":
+
+- **To one person.** Bob gets a file and not a line of text, and reads it. Then
+  every message on both streams is looked through, and what both accounts find in
+  their own archives: no key, no address, and no word that there is a file.
+- **In a room.** The same, and Carol comes in afterwards and asks the room's
+  archive. She finds the line and no key in it.
+- **To somebody without OMEMO.** Carol has never published a device. How a server
+  says so is its own choice, and either service is understood: she is told
+  nothing, and nothing goes out in the clear instead.
+
+All six were green the first time they ran, and five times more under load.
+
+#### Would they notice?
+
+Six faults put into Ratatoskr one at a time, on Debian. Each turns exactly the
+rounds red that it concerns, against both services:
+
+| fault | red |
+|---|---|
+| the address beside the envelope as well, to one person | the first round |
+| the same in a room | the second |
+| in the clear when there is no OMEMO | the third |
+| the decrypted message does not say it is about a file | the first two |
+| the address without the key beside the envelope | the first two |
+| no `<store/>` hint (XEP-0334) | the first two |
+
+The last one is a finding about the servers. **Without the hint neither Prosody
+13.0.1 nor ejabberd 24.12 archives an encrypted message**, to a person or in a
+room.
+
+The first attempt had a fault of its own. After the first of these the first round
+stayed red through the next two, which do not concern it: it had found what the
+earlier run left in the archive. It judges only its own message now, and looks
+everywhere only for what belongs to this one file.
+
+#### The pins
+
+| library | from | to |
+|---|---|---|
+| Hermod | `2da79c7d` | `c7919e36` |
+| Ratatoskr | `981b8af` | `ee8e0ee` |
+| XMPPConsole | `af9410c` | `54a670a` |
+| XMPPWebApp | `e9fb519` | `1984d27` |
+
+Styx, MetrologicalCBOR.NET and TOTP.NET were at their newest already. Hermod has
+newer commits, whose CI was still running.
+
+#### Measured
+
+| | Debian 13 | Windows |
+|---|---|---|
+| this suite, Prosody 13.0.1 `u3` and ejabberd 24.12 | 150 of 150 | 144 passed, 6 skipped |
+| Ratatoskr | 1514 passed, 1 skipped | 1512 passed, 3 skipped |
+| XMPPConsole | — | 157 passed |
+| XMPPWebApp | — | 288 passed, 5 skipped |
+
+Debian is WSL. The solution builds on Windows without a warning.
+
 ## Later
 ### Test suite
 - ~~**The far-side tests decide by platform, not by reachability.**~~ The ones
