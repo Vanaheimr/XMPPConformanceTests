@@ -142,7 +142,8 @@ Legend: ✅ working · ⚠️ implemented with known gaps · 🚧 present, but o
 | TLS (§5) | ⚠️ `wss://` over the WebSocket transport; `XMPPConnection.ServerCertificateValidator` allows a certificate check of one's own, `null` leaves it to the operating system. No STARTTLS (§5.4) — WebSocket brings TLS along underneath it, but a plaintext `ws://` is not refused |
 | SASL negotiation and execution (§6) | ✅ Client and server; the client takes the strongest mechanism on offer and never a weaker one than last time, the server refuses one it did not offer |
 | SASL abort (§6.4.4) | ✅ `<abort/>` is answered with `<failure><aborted/></failure>`, the half-begun SCRAM exchange discarded and the stream **not** ended — an abort is a foreseen step, not a violation. On the client connection and on the S2S stream; the initiator of an S2S stream does not answer it, it would be the sender |
-| Directory harvesting (§13.11) | ⚠️ An unknown user name gets the same SCRAM exchange as a known one — made-up credentials from the name and a server key, refusal only at the proof. Otherwise the information would stand in the course of events instead of in the error word. The server key lives in the process, and across a restart the made-up salts change; with PLAIN the running time still differs. The other countermeasures of the section — rate limiting, error information only to those logged in — are missing |
+| Directory harvesting (§6.5.10, §13.11) | ⚠️ An unknown user name gets the same SCRAM exchange as a known one — made-up credentials from the name and a server key that the account store keeps, claiming the iteration count most accounts have, refused only at the proof. Over PLAIN the server derives for an unknown name as well, so the timing (§13.11) does not tell the two apart either. **What remains:** where accounts differ in their iteration count, one with an unusual count is recognisable as existing — and so is one that has key material for SHA-1 only, by the time PLAIN takes |
+| Guessing passwords (§6.4.5) | ✅ Five wrong passwords end the stream (`MaxAuthenticationFailuresPerStream`), and thirty within five minutes shut the address out for the rest of that time, however many connections they were spread over (`MaxAuthenticationFailuresPerAddress`, `AuthenticationFailureWindow`; for IPv6 the /64 counts). From there on every login gets `<temporary-auth-failure/>` before the password is looked at. Never per account: that would be a lock a stranger can turn. **This machine itself is not counted**, because behind a reverse proxy every client looks like it — behind a proxy `AddressOfClient` has to say who is asking, otherwise there is no limit per address, or one that all clients share |
 | Resource binding (§7) | ✅ `XMPPConnection.Resource` (default `console-<pid>`, `null` leaves the choice to the server); a `<conflict/>` is followed by a second attempt without a wish, every other refusal breaks off |
 | Legacy session (RFC 3921) | ✅ Is skipped when the feature itself carries `<optional/>` |
 | Stanza errors (§8.3) | ✅ Type, condition, text and `by` are parsed; pending requests fail instead of seeming to succeed |
@@ -503,8 +504,11 @@ and talk to each other:
   credentials from the name and a server key — different ones per name, always
   the same ones for the same name — and the refusal comes only at the proof.
   Otherwise the answer to "does this account exist?" would stand in the course
-  of events, no matter which error word came with it (RFC 6120 §13.11,
-  "directory harvesting")
+  of events, no matter which error word came with it (RFC 6120 §6.5.10). Over
+  PLAIN, where the course of events is the same anyway, it is derived for both
+  alike, so the answer does not stand in the running time either (D159)
+- **Guessing is limited** per stream and per remote address, never per
+  account. Behind a reverse proxy `AddressOfClient` has to be set (D159)
 - Accounts and rosters over `IXMPPAccountStore`: `InMemoryAccountStore`
   (default) or `FileAccountStore` for a stock that survives the restart
 - Routing by domain: what does not belong here goes out over `IServerLinks`; an
@@ -786,13 +790,6 @@ server implementation:
   under TLS 1.3. Against those two far sides the client therefore logs in with
   unbound SCRAM — it binds only where the server names `tls-server-end-point`
   in its XEP-0440 announcement (D108 in the [work plan](WORKPLAN.md)).
-  ~~An unknown account is refused
-  before the exchange begins.~~ Fixed: the exchange runs to the end for an
-  unknown name as well and fails at the proof (RFC 6120 §13.11, see D50). The
-  server key the made-up salts come from, however, lives in the process —
-  across a restart they change, real ones do not. With **PLAIN** the course of
-  events is the same anyway; there only the running time differs, because an
-  existing account computes PBKDF2 and an unknown one does not.
 - **The downgrade protection is a trust-on-first-use.** `PinnedSaslMechanism`
   covers every connection from the second on; the very first is covered only
   for whoever sets `MinimumSaslMechanism` themselves. And the pinning lives in

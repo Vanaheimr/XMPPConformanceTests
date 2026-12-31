@@ -11771,6 +11771,74 @@ is something this suite or Ratatoskr uses.
 Debian is WSL. The solution builds on Windows without a warning. Hermod's own CI
 is green at that revision.
 
+### D159. Guessing passwords costs time ✅ — and PLAIN no longer tells who exists
+
+Two gaps stood in the README since D50, and looking at them brought up a third.
+All three are closed since Ratatoskr `981b8af`.
+
+- **Whoever reconnected began at zero.** Five wrong passwords end a stream, and
+  nothing kept anybody from opening the next. Now an address has thirty within
+  five minutes. After that every login from it gets `<temporary-auth-failure/>`
+  before the password is looked at, the right one included.
+- **PLAIN answered faster for a name that does not exist.** PBKDF2 was computed
+  for a real account only. Now it is computed for the made-up credentials too.
+- **The iteration count gave the account away, over SCRAM as well.** The made-up
+  credentials always claimed 4096, and it stands openly in the challenge. Whoever
+  derived their accounts with more, as the documentation advises, had a server
+  that sorted names for everybody who asked. Now an unknown name claims what most
+  accounts have.
+
+#### Decided on the way
+
+- **Per address, not per account.** A counter on the account is a lock that a
+  stranger can turn. For IPv6 the /64 counts, because one connection owns all of
+  it.
+- **A successful login does not set the count back.** One account of one's own
+  would otherwise be enough to go on guessing at the others.
+- **This machine itself is not counted.** Behind a reverse proxy on the same host
+  every client looks like that, and one guesser would shut everybody out. The
+  price is that there is no limit per address behind a proxy until
+  `AddressOfClient` says who is asking.
+
+What remains: where accounts differ in their iteration count, one with an unusual
+count is recognisable, and one with key material for SHA-1 only is by the time
+PLAIN takes.
+
+#### A quotation that does not exist
+
+D50 corrected a wrong source and put another in its place. "Not reveal whether or
+not an account exists at a server when an entity attempts to authenticate" is not
+in RFC 6120, neither in §13.11 nor elsewhere. What asks for this is **§6.5.10**: "no
+differentiation is made between incorrect credentials and a nonexistent
+username". §13.11 is about error stanzas, and names the timing. It does not
+mention rate limiting either, as the README said; the limit on retries is in
+§6.4.5. The comments and both READMEs name the right sections now. The README
+also still said that the made-up salts change with a restart, which a store that
+keeps the key had ended.
+
+#### Would they notice?
+
+Fifteen faults put in one at a time, on Debian: all fifteen turn a test red. In
+the first round two did not. One test was too weak and was sharpened, and one
+guarded line could never have an effect and is gone.
+
+How long PLAIN takes is measured without comparing two durations, which was the
+objection in D50. An account claims three million rounds, and the refusal of an
+unknown name has to take more than a tenth of a second. A slow machine only makes
+that longer.
+
+#### Measured
+
+| | Debian 13 | Windows |
+|---|---|---|
+| Ratatoskr, 16 tests more | 1502 passed, 1 skipped | 1500 passed, 3 skipped |
+| this suite, Prosody 13.0.1 `u3` and ejabberd 24.12 | 144 of 144 | 138 passed, 6 skipped |
+| XMPPConsole | — | 150 passed |
+| XMPPWebApp | — | 288 passed, 5 skipped |
+
+Debian is WSL. The numbers of this suite do not change: no foreign server is
+needed to check any of this, so the tests are in Ratatoskr.
+
 ## Later
 ### Test suite
 - ~~**The far-side tests decide by platform, not by reachability.**~~ The ones
