@@ -12028,6 +12028,45 @@ pins are those of D161.
 
 Debian is WSL. The solution builds on Windows without a warning.
 
+### D163. Hermod catches up ✅
+
+Hermod moves from `c7919e36` to `f9e65e71`, its newest commit, with its CI green on
+it. The other pins are those of D162.
+
+Most of it is mail and SSH. What touches this stack is small: the WebSocket client
+can insist on a subprotocol (`RequireSubprotocol`) and says why it ends a
+connection over it. Ratatoskr's server is built on Hermod's WebSocket server and
+not affected. Its client uses the one of .NET.
+
+#### Found on the way: the local Prosody gets slower with every run
+
+The Prosody part of this suite took one minute on Debian at D161 and more than
+three since. None of the libraries is the cause. The accounts are kept between runs,
+and every run switches OMEMO on with new keys: `alice` had 221 devices by now and
+`bob` 173. Every encrypted message is encrypted to one's own other devices as well.
+Since Ratatoskr `2e7eb4e` Prosody keeps the bundles of all of them, so there is a
+session to be built for each where there used to be nothing to build one with.
+
+A fresh server does not have this, and the nightly always has one. Both setups keep
+the accounts' data when they are repeated. Not changed here.
+
+#### Found while reading, and open
+
+RFC 7395, section 3.1, has a client close the WebSocket when the server has not
+chosen `xmpp`. Ratatoskr's client offers `xmpp` and looks nowhere at what was
+chosen. Read in the code, not measured.
+
+#### Measured
+
+| | Debian 13 | Windows |
+|---|---|---|
+| this suite, Prosody 13.0.1 `u3` and ejabberd 24.12 | 153 of 153 | 147 passed, 6 skipped |
+| Ratatoskr | 1529 passed, 1 skipped | 1527 passed, 3 skipped |
+| XMPPConsole | — | 157 passed |
+| XMPPWebApp | — | 288 passed, 5 skipped |
+
+Debian is WSL. The solution builds on Windows without a warning.
+
 ## Later
 ### Test suite
 - ~~**The far-side tests decide by platform, not by reachability.**~~ The ones
