@@ -11975,6 +11975,59 @@ Debian is WSL. The solution builds on Windows without a warning. The nightly
 [53049403143](https://github.com/Vanaheimr/XMPPConformanceTests/actions/runs/53049403143)
 had D160 before that: 150 of 150 in all three lanes.
 
+### D162. A subscription request arrives once ✅ — and a test that failed once in fifteen runs was right
+
+`ARepeatedRequest_IsAnsweredByTheServer` in Ratatoskr was red now and then on a
+busy machine: Bob had been asked twice. The test was not at fault.
+
+#### What was wrong
+
+A request is kept until it is answered, and given to every resource as soon as it
+becomes available (RFC 6121, section 3.1.3). On its arrival it was also sent to
+every **connection** of the account, and not only to those that are available. So
+a client that was connected and had not sent its presence yet got it at once, and
+again with its presence. That is every client for a moment while it signs on.
+
+There was a second, narrower gap. Between keeping a request and sending it, a
+resource could become available and find it among those kept.
+
+#### What changed
+
+Ratatoskr numbers the requests of an account. A resource that becomes available is
+given all that are kept, and the last number is noted down on it in the same step.
+A new request goes to the resources that have such a note with a lower number. The
+others get it with their presence or have it already. The note goes with the
+sign-off, and a resumed stream takes it along.
+
+#### How it was shown
+
+Running the old delivery again and again showed nothing: 36 runs under load, all
+green. So the server was made to take 300 ms longer over Bob's presence:
+
+| `ARepeatedRequest_IsAnsweredByTheServer` | |
+|---|---|
+| as it was before | **red**, three times out of three, with two requests for one |
+| now | green, three times out of three |
+
+Three tests in Ratatoskr no longer need luck for it, and each of four faults put in
+on purpose turns at least one of them red: a resource that is still signing on, a
+request that is kept and not yet sent while the presence arrives, and a resumed
+stream, which would otherwise hear of no request at all.
+
+#### Measured
+
+Ratatoskr moves from `01b4bf7` to the revision pinned with this entry, the other
+pins are those of D161.
+
+| | Debian 13 | Windows |
+|---|---|---|
+| this suite, Prosody 13.0.1 `u3` and ejabberd 24.12 | 153 of 153 | 147 passed, 6 skipped |
+| Ratatoskr | 1529 passed, 1 skipped | 1527 passed, 3 skipped |
+| XMPPConsole | — | 157 passed |
+| XMPPWebApp | — | 288 passed, 5 skipped |
+
+Debian is WSL. The solution builds on Windows without a warning.
+
 ## Later
 ### Test suite
 - ~~**The far-side tests decide by platform, not by reachability.**~~ The ones
