@@ -12312,6 +12312,41 @@ Debian is WSL. The tests of Ratatoskr, XMPPConsole and XMPPWebApp ran with NUnit
 5.1.0 and NUnit.Analyzers 4.17.0 as well, which their pinned revisions do not have
 throughout.
 
+### D169. All seven submodules are at NUnit 5.1.0 and the year 2027, and the solution builds again ✅
+
+| Submodule | from | to |
+|---|---|---|
+| Styx | `a879f9ae` | `bfea80b5` |
+| Hermod | `8d6ca431` | `6a22bd33` |
+| TOTP.NET | `e22aef5` | `a75e6da` |
+| MetrologicalCBOR.NET | `90f892f` | `e808e12` |
+| Ratatoskr | `9862957` | `34aed82` |
+| XMPPConsole | `9cc6ea8` | `51fd1ac` |
+| XMPPWebApp | `a2f87bb` | `9c5e96a` |
+
+Every test project in the tree is at NUnit 5.1.0 and NUnit.Analyzers 4.17.0 now, and
+no copyright notice says 2026 any more. Hermod brings SMTP work besides; in the other
+six nothing else changed but the badges in the README of MetrologicalCBOR.NET.
+
+**What D168 left open is closed.** Hermod has followed to NUnit 5.1.0, so NuGet has no
+downgrade to refuse, and `XMPPConformanceTests.slnx` restores and builds again.
+
+The build of the solution gives 46 warnings, all of them NUnit1040 in `HermodTests`: a
+test with `CancelAfter` that never uses its `CancellationToken` is not stopped by it.
+The test projects of this suite, Ratatoskr, XMPPConsole, XMPPWebApp and Styx have none.
+
+#### Measured
+
+| | Debian 13 | Windows |
+|---|---|---|
+| this suite, Prosody 13.0.1 `u3` and ejabberd 24.12 | 153 of 153 | 147 passed, 6 skipped |
+| Ratatoskr | 1596 passed, 1 skipped | 1594 passed, 3 skipped |
+| XMPPConsole | — | 173 passed |
+| XMPPWebApp | — | 301 passed, 5 skipped |
+
+Debian is WSL. All of it ran against the revisions in the table above. The tests of
+Hermod, Styx, TOTP.NET and MetrologicalCBOR.NET were built but not run here.
+
 ## Later
 ### Test suite
 - ~~**The far-side tests decide by platform, not by reachability.**~~ The ones
