@@ -12187,6 +12187,71 @@ ejabberd's setup keeps its data too. The same test takes 19 seconds against it o
 Debian, and one against Prosody. Whether old devices are the reason was not looked
 into.
 
+### D166. The ejabberd setup removes the OMEMO devices of earlier runs ✅
+
+#### What was wrong
+
+D165 left it open whether ejabberd has what Prosody had. It has: `alice` had 196
+devices there and `bob` 138, with 83 and 59 bundles.
+`WhatWasSentEncryptedToSomebodyAwayIsReadOnTheirReturn` took 74 and 82 seconds on
+Windows.
+
+#### What changed
+
+`tools/ejabberd/setup.sh` deletes the nodes `urn:xmpp:omemo:2:devices` and
+`urn:xmpp:omemo:2:bundles` of the three accounts. Not by removing files, as
+Prosody's does: ejabberd keeps the items of all nodes in one table, avatars
+included. So the owner deletes them over XMPP (XEP-0060, section 8.4), sent with
+`ejabberdctl send_stanza` once the server is up. That command needs
+`mod_admin_extra`, which is loaded now. It adds commands for `ejabberdctl` and
+nothing a client can see.
+
+The command says only that the stanza was sent. The setup therefore reads the table
+of the nodes afterwards and warns if one of them is still there. With a wrong node
+name in the script it does warn.
+
+Run twice each in an empty directory, it goes through with ejabberd 24.12 and with
+26.12, the one of the upstream lane. There were no devices to delete in those runs;
+that was measured on 24.12 only.
+
+#### Measured
+
+The same test, the same build, the same machine (Windows, ejabberd 24.12):
+
+| | Duration |
+|---|---|
+| before the new setup | 82 s, 74 s |
+| after it | 25 s, 18 s, 20 s, 7 s, 5 s |
+
+Roster, archive, accounts and the avatar were the same before and after.
+
+**What is left is the machine and not ejabberd.** Its log shows between 0.2 and 6.7
+seconds from an accepted connection to the first HTTP request, with nothing changed
+in between, while other programs kept the processor at 100 %. A guess that ejabberd
+makes new Diffie-Hellman parameters for every connection was wrong: with fixed ones
+nothing changed, and they are not in the setup. Prosody took 10 to 14 seconds for
+the same test in the same minutes. That also answers the 19 seconds against one in
+D165: those two were not measured under the same load.
+
+| | Debian 13 | Windows |
+|---|---|---|
+| this suite, Prosody 13.0.1 `u3` and ejabberd 24.12 | 153 of 153 | 147 passed, 6 skipped |
+
+Debian is WSL. On Windows the first of four ejabberd rounds had one test red, see
+below. The libraries did not change, so their own tests were not run again.
+
+#### Found on the way, and open: an avatar round that does not wait
+
+`AStrangerIsNotToldAndTheSamePublishTellsAContact` was red once against ejabberd on
+Windows: Bob was not told of the new picture within ten seconds. Three more full
+rounds under the same load and eight of the avatar tests alone were green. The log
+of the red run was gone by then, so the cause is not known.
+
+One weakness can be read in the logs of the green runs. Alice has to have seen Bob's
+presence before she publishes, because that is how the server knows whom to tell.
+The test sends both presences and waits for neither, and the gap was as small as
+6 ms. Waiting for Bob's presence at Alice would close it. Not changed here.
+
 ## Later
 ### Test suite
 - ~~**The far-side tests decide by platform, not by reachability.**~~ The ones

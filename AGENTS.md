@@ -77,8 +77,8 @@ From Windows, the two variables point at
   `TestCategory=ejabberd`, `TestCategory=OMEMO` or `TestCategory=Replies`.
 - When a server refuses something, its log is in `~/prosody-test/prosody.log` or
   `~/ejabberd-test/logs/`.
-- Repeat the setup of Prosody as well when its OMEMO test has become slow. Every
-  run leaves devices behind, and the setup removes them (D165).
+- Repeat the setup of a server as well when its OMEMO test has become slow. Every
+  run leaves devices behind, and the setup removes them (D165, D166).
 
 ## Rules to keep
 

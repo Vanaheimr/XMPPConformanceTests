@@ -448,6 +448,10 @@ modules:
   ## their next presence. Prosody loads its counterpart unasked; without this
   ## one ejabberd answers <service-unavailable/> and keeps nothing.
   mod_offline: {}
+
+  ## Commands for ejabberdctl and nothing a client can see. "send_stanza" is
+  ## the one this set-up needs, further down.
+  mod_admin_extra: {}
 CFG
 
 # ------------------------------------------------------------------ start ---
@@ -522,6 +526,41 @@ if [ "$started" = 1 ]; then
         "$EJABBERD_CTL" register "$u" "$PEER_DOMAIN" "$TEST_PASSWORD" 2>&1 \
             | grep -iv "^$" | head -1 || true
     done
+
+    # The OMEMO devices of earlier runs, and their bundles (D166). The reason is
+    # the one in tools/prosody/setup.sh: every OMEMO test signs in as a new
+    # device, the lists only ever grow, and a client asks for the bundle of
+    # every device it encrypts to. alice had 196 here and bob 138.
+    #
+    # Not by removing files. Prosody keeps a directory for each node, ejabberd
+    # one table for all of them, avatars included. So the owner deletes the two
+    # nodes, the way XEP-0060, section 8.4, has it. On a fresh server there is
+    # nothing to delete, and the error that comes back goes to nobody.
+    for u in "$TEST_USER" "$TEST_USER2" "$TEST_USER3"; do
+        for node in devices bundles; do
+            "$EJABBERD_CTL" send_stanza "$u@$PEER_DOMAIN" "$u@$PEER_DOMAIN" \
+                "<iq type='set' id='setup-$node'><pubsub xmlns='http://jabber.org/protocol/pubsub#owner'><delete node='urn:xmpp:omemo:2:$node'/></pubsub></iq>" \
+                >/dev/null || true
+        done
+    done
+
+    # "send_stanza" says that it was sent and not what came of it. So the table
+    # is asked, and asked again: the stanza is handled at a moment of its own.
+    removed=0
+    for _ in $(seq 10); do
+        rm -f "$PREFIX/logs/nodes.txt"
+        "$EJABBERD_CTL" dump_table "$PREFIX/logs/nodes.txt" pubsub_node >/dev/null 2>&1 || true
+        if [ -s "$PREFIX/logs/nodes.txt" ] && ! grep -q "urn:xmpp:omemo:2:" "$PREFIX/logs/nodes.txt"; then
+            removed=1
+            break
+        fi
+        sleep 1
+    done
+    rm -f "$PREFIX/logs/nodes.txt"
+
+    [ "$removed" = 1 ] \
+        && echo "   OMEMO devices of earlier runs removed." \
+        || echo "   WARNING - OMEMO devices of earlier runs are still there; the OMEMO rounds get slow."
 
     grep -q "Start accepting TLS connections at 127.0.0.1:$WSS_PORT" "$PREFIX/logs/ejabberd.log" \
         && echo "   WebSocket endpoint on $WSS_PORT." \
