@@ -12252,6 +12252,66 @@ presence before she publishes, because that is how the server knows whom to tell
 The test sends both presences and waits for neither, and the gap was as small as
 6 ms. Waiting for Bob's presence at Alice would close it. Not changed here.
 
+### D167. The avatar rounds wait until the two have seen each other ✅
+
+D166 left `AStrangerIsNotToldAndTheSamePublishTellsAContact` open, red once against
+ejabberd. The avatar rounds sent both presences and went on without knowing whether
+either had arrived.
+
+`TwoContactsAsync` now gives both presences a status of this round's own and waits
+until each of the two has the other's. The status is needed to tell them from the
+presence that connecting sends. All four avatar rounds use it, against both servers.
+
+**A correction to D166.** The 6 ms it names are measured from the second presence,
+the one this helper sends. The first one, sent on connecting, had reached Alice at
+least 26 ms before she published, in all 53 cases the log held.
+
+**Whether this was the cause is not known.** The round was repeated 150 times
+against each server, without the change, and was never red. ejabberd also hands over
+the last item of a node when somebody appears, which should make up for a picture
+published too early. What the change does is take one way to fail out of the round,
+and name it if it happens: with Bob's presence sent without the status, all eight
+avatar tests are red with "bob's presence reaching alice".
+
+
+### D168. Styx and Hermod catch up, NUnit 5.1.0, and the year 2027 ✅
+
+| Submodule | from | to |
+|---|---|---|
+| Styx | `677bee7a` | `a879f9ae` |
+| Hermod | `f9e65e71` | `8d6ca431` |
+| Ratatoskr | `ae38044` | `9862957` |
+| XMPPConsole | `54a670a` | `9cc6ea8` |
+| XMPPWebApp | `1984d27` | `a2f87bb` |
+
+Hermod brings DNS, DNSSEC, SSH and SMTP. Ratatoskr brings three repairs of the
+connections between servers: two stanzas sent at once no longer end the connection,
+a shutdown leaves none open, and a connection is verified once and not twice.
+
+This suite moves from NUnit 5.0.0 to 5.1.0 and from NUnit.Analyzers 4.15.0 to
+4.17.0. The new analysers find nothing here. The copyright notices say 2027.
+
+#### Open: the solution does not build as a whole
+
+`HermodTests` is still at NUnit 5.0.0 and refers to `StyxTests`, which is at 5.1.0.
+NuGet refuses that as a downgrade (NU1605), so `XMPPConformanceTests.slnx` cannot be
+restored. Hermod's own master has the same fault. The project of this suite does not
+refer to either, so it and its CI are not affected. It is over as soon as Hermod
+follows and is pinned here.
+
+#### Measured
+
+| | Debian 13 | Windows |
+|---|---|---|
+| this suite, Prosody 13.0.1 `u3` and ejabberd 24.12 | 153 of 153 | 147 passed, 6 skipped |
+| Ratatoskr | 1596 passed, 1 skipped | 1594 passed, 3 skipped |
+| XMPPConsole | — | 173 passed |
+| XMPPWebApp | — | 301 passed, 5 skipped |
+
+Debian is WSL. The tests of Ratatoskr, XMPPConsole and XMPPWebApp ran with NUnit
+5.1.0 and NUnit.Analyzers 4.17.0 as well, which their pinned revisions do not have
+throughout.
+
 ## Later
 ### Test suite
 - ~~**The far-side tests decide by platform, not by reachability.**~~ The ones

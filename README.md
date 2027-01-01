@@ -439,8 +439,8 @@ far side": on Windows that is WSL, in CI the `debian:13` container, where the
 peers are native on the same loopback and the checks that need the peer to dial
 *in* run instead of skipping.
 
-NUnit in the same versions as `RatatoskrTests` (NUnit 5.0.0, NUnit3TestAdapter
-6.3.1, Test.Sdk 18.12.0). The fixtures are grouped by topic; the namespace stays
+NUnit 5.1.0, NUnit.Analyzers 4.17.0, NUnit3TestAdapter 6.3.1, Test.Sdk
+18.12.0. The fixtures are grouped by topic; the namespace stays
 flat throughout at `org.GraphDefined.Vanaheimr.Ratatoskr.Tests`, the folders
 only group:
 
@@ -1112,4 +1112,4 @@ unchecked what has been checked in the meantime. The same held already for
 
 Apache License, Version 2.0 — see [LICENSE](LICENSE).
 
-Copyright (c) 2010-2026 GraphDefined GmbH &lt;achim.friedland@graphdefined.com&gt;
+Copyright (c) 2010-2027 GraphDefined GmbH &lt;achim.friedland@graphdefined.com&gt;

@@ -1,5 +1,5 @@
 ﻿/*
- * Copyright (c) 2010-2026 GraphDefined GmbH <achim.friedland@graphdefined.com>
+ * Copyright (c) 2010-2027 GraphDefined GmbH <achim.friedland@graphdefined.com>
  * This file is part of Ratatoskr <https://www.github.com/Vanaheimr/Ratatoskr>
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -85,8 +85,23 @@ namespace org.GraphDefined.Vanaheimr.Ratatoskr.Tests
             // the pushing by. Without it the subscription exists and nothing is
             // ever delivered - which looks exactly like a server that does not
             // do PEP.
-            await alice.SetPresenceAsync();
-            await bob.  SetPresenceAsync();
+            //
+            // And waited for, because sending is not arriving (D167). A server
+            // decides whom to push to by the presences that have reached the
+            // publisher, and a picture published before Bob's has is pushed past
+            // him. The status is this round's own: it tells the presence sent here
+            // from the one that connecting sends, and from one an earlier round
+            // left behind.
+            var round = Guid.NewGuid().ToString("N");
+
+            await alice.SetPresenceAsync(status: round);
+            await bob.  SetPresenceAsync(status: round);
+
+            await WaitFor(() => alice.GetContact(bob.  BareJid)?.PresenceStatus == round,
+                          $"{User2}'s presence reaching {User}");
+
+            await WaitFor(() => bob.  GetContact(alice.BareJid)?.PresenceStatus == round,
+                          $"{User}'s presence reaching {User2}");
 
             return (alice, bob);
 
