@@ -12067,6 +12067,71 @@ chosen. Read in the code, not measured.
 
 Debian is WSL. The solution builds on Windows without a warning.
 
+### D164. A WebSocket that is not one for XMPP is closed ✅
+
+Ratatoskr moves from `eb91acf` to `ae38044`. The other pins are those of D163.
+
+#### What was wrong
+
+D163 left it open, read in the code: RFC 7395, section 3.1, has a client close the
+WebSocket when the server has not chosen `xmpp`, and Ratatoskr's client looked
+nowhere at what was chosen. Measured now, with a far end that names no subprotocol:
+the client sent its `<open/>` to it and after ten seconds reported that no answer
+had come. Nobody could tell from that that the address was the wrong one.
+
+An answer that names something nobody offered was refused already, by the
+`ClientWebSocket` of .NET. One that names nothing it lets through, because RFC 6455
+allows it.
+
+#### What changed
+
+The client closes with 1002 (Protocol Error) before anything of XMPP is sent, waits
+three seconds at most for the answer, and the exception names the subprotocol. That
+holds for both ways it dials, with and without `DialAddress`.
+
+Eight tests in Ratatoskr, against a far end written for them. Five were red without
+the check. Closing with another code turns five red, and looking for the opposite
+seven. Taking out the `Abort()` after the three seconds turns none red: .NET aborts
+the socket itself when the time is up.
+
+Both real servers choose `xmpp`. Every round of this suite signs in through that
+check, so none was added here. The connections between two Ratatoskr servers over
+WebSocket use a subprotocol of our own, `xmpp-server`, which RFC 7395 does not
+cover. They do not look at the answer either, and that was left as it is.
+
+#### What comes along
+
+Two commits of Ratatoskr that were made meanwhile: `4b46eb7` speaks the older OMEMO
+(`eu.siacs.conversations.axolotl`) in one-to-one chats when it is asked for, and
+`925a089` recognises it in an archive. They bring their own tests. Nothing here
+checks them yet.
+
+#### Found on the way: a run that is broken off makes the next one red
+
+`WhatWasSentEncryptedToSomebodyAwayIsReadOnTheirReturn` was red against Prosody,
+with "0 of 2" messages. On `4b46eb7`, without the change described above, it was
+red in the same way. A run before it had been killed by a time limit. Bob's connection of that run stayed with Prosody for ten minutes, as
+one that may be resumed (XEP-0198), and the two messages went there instead of
+being put aside. Once those ten minutes were over the same build was green.
+
+The time limit was hit because of what D163 describes. `alice` has 233 devices on
+this Prosody by now and `bob` 183. That one round asks for their bundles twice,
+about 700 requests, and took nine minutes on a busy machine. **Before a red OMEMO
+round against a local Prosody is believed, see whether a run was broken off in the
+ten minutes before it.**
+
+#### Measured
+
+| | Debian 13 | Windows |
+|---|---|---|
+| this suite, Prosody 13.0.1 `u3` and ejabberd 24.12 | 153 of 153 | 147 passed, 6 skipped |
+| Ratatoskr | 1568 passed, 1 skipped | 1566 passed, 3 skipped |
+| XMPPConsole | — | 157 passed |
+| XMPPWebApp | — | 288 passed, 5 skipped |
+
+Debian is WSL. Its Prosody part ran before `925a089` was there, everything else on
+`ae38044`. The solution builds on Windows without a warning.
+
 ## Later
 ### Test suite
 - ~~**The far-side tests decide by platform, not by reachability.**~~ The ones

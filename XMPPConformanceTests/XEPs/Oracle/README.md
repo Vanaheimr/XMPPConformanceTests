@@ -169,5 +169,6 @@ somebody else's implementation.
 - **The `<encrypted/>` element and the PEP nodes.** Both sit above the layer
   the library offers.
 - **A real client over a real connection.** Conversations, Dino and Gajim still
-  largely speak OMEMO 0.3.0 (`eu.siacs.conversations.axolotl`); checking
-  against those would mean building a second version first.
+  largely speak OMEMO 0.3.0 (`eu.siacs.conversations.axolotl`). Ratatoskr speaks
+  that one too when it is asked for (since `4b46eb7`), and its own tests hold two
+  recorded conversations with python-oldmemo 2.1.0. Nothing here runs against it.
