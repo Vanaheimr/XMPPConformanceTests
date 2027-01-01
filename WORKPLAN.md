@@ -12132,6 +12132,61 @@ ten minutes before it.**
 Debian is WSL. Its Prosody part ran before `925a089` was there, everything else on
 `ae38044`. The solution builds on Windows without a warning.
 
+### D165. The Prosody setup removes the OMEMO devices of earlier runs ✅
+
+#### What was wrong
+
+D163 found it and D164 ran into it: the local Prosody keeps its accounts between
+runs, every test that uses OMEMO signs in as a new device, and a device list only
+ever grows. A client asks for the bundle of every device it encrypts to.
+`WhatWasSentEncryptedToSomebodyAwayIsReadOnTheirReturn` took 10 minutes and 29
+seconds on Windows today, with nothing else using the far sides. Afterwards
+`alice` had 244 devices and `bob` 190.
+
+#### What changed
+
+`tools/prosody/setup.sh` removes two stores before it starts Prosody: the device
+lists and the bundles of `urn:xmpp:omemo:2`. Accounts, rosters, archives, avatars
+and uploads stay. The older OMEMO is not touched, because nothing here uses it yet.
+
+The setup also waits now until the old Prosody is gone, for 30 seconds at most,
+where it used to sleep for one. Otherwise the process that is ending could write
+back what was just removed.
+
+The nightly has a fresh server and never had the problem. There the two stores do
+not exist, and the setup was tried in an empty directory as well.
+
+**It helps only when the setup is repeated.** Between two setups the lists grow as
+before: two Prosody rounds and two runs of the single test left 14 devices for
+`alice` and 10 for `bob`.
+
+#### Measured
+
+The same test, the same build, the same machine (Windows, Prosody 13.0.1 `u3`):
+
+| | Duration |
+|---|---|
+| before the new setup | 10 min 29 s |
+| after it, first run | 4 s |
+| after it, second run | 9 s |
+
+Rosters, archives and the settings of the PEP nodes had the same checksums before
+and after. The account files differ, because the setup sets the passwords anew, as
+it always has.
+
+| | Debian 13 | Windows |
+|---|---|---|
+| this suite, Prosody 13.0.1 `u3` and ejabberd 24.12 | 153 of 153 | 147 passed, 6 skipped |
+
+Debian is WSL. The Prosody part took 24 seconds there and a minute and a half on
+Windows. The libraries did not change, so their own tests were not run again.
+
+#### Open
+
+ejabberd's setup keeps its data too. The same test takes 19 seconds against it on
+Debian, and one against Prosody. Whether old devices are the reason was not looked
+into.
+
 ## Later
 ### Test suite
 - ~~**The far-side tests decide by platform, not by reachability.**~~ The ones

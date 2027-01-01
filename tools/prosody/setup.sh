@@ -432,8 +432,31 @@ echo "== Start"
 # the whole command line, and a shell that contains this call carries the bare
 # path within itself - it would thereby kill itself.
 pkill -f "lua5.4 $ROOT/usr/bin/prosody" 2>/dev/null || true
-sleep 1
+
+# Gone, and not merely told to go: what is removed below must not be written
+# again by the process that is just ending.
+for _ in $(seq 30); do
+    pgrep -f "lua5.4 $ROOT/usr/bin/prosody" >/dev/null || break
+    sleep 1
+done
+pkill -KILL -f "lua5.4 $ROOT/usr/bin/prosody" 2>/dev/null || true
 : > "$PREFIX/prosody.log"
+
+# The OMEMO devices of earlier runs, and their bundles (D165). Every OMEMO test
+# signs in as a new device, and the device list of an account outlives the run:
+# after some weeks alice had 233 of them and bob 183. A client asks for the
+# bundle of every device it encrypts to, so each run was slower than the one
+# before, and one test came to take nine minutes on a busy machine. Nobody holds
+# the keys of those devices any more.
+#
+# Only these two stores. Accounts, rosters, archives and uploads stay, as the
+# note at the top of this script says, and so does carol, who has to remain a
+# stranger. The directory names are Prosody's: it writes dots and colons as %xx.
+PEER_DATA="$PREFIX/var/lib/${PEER_DOMAIN//./%2e}"
+for store in devices bundles; do
+    rm -rf "$PEER_DATA/pep_urn%3axmpp%3aomemo%3a2%3a$store"
+done
+echo "   OMEMO devices of earlier runs removed."
 
 # The account for the client run. With the server stopped, because prosodyctl
 # touches the same files as the running process.
